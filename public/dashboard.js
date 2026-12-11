@@ -39,8 +39,15 @@ function isActive(job) {
 function describeResult(job) {
   const result = job.result;
   if (job.type === 'sales-report') {
+    if (Array.isArray(result.departments)) {
+      return `${result.employeeCount.toLocaleString()} employee records · ${moneyFormat.format(result.totalProfit)} total profit`;
+    }
     const total = moneyFormat.format(result.totalInPaise / 100);
     return `${result.orderCount} orders · ${total} total sales`;
+  }
+  if (Number.isInteger(result.rowsProcessed)) {
+    const label = result.rowsProcessed === 1 ? 'row' : 'rows';
+    return `${result.rowsProcessed.toLocaleString()} ${label} processed`;
   }
   return `${result.rowsKept} of ${result.rowsRead} rows kept · ${result.regions.join(', ')}`;
 }
@@ -74,6 +81,10 @@ function makeJobRow(job, open) {
   if (job.result) {
     field('result').textContent = describeResult(job);
     field('result').hidden = false;
+  }
+  if (job.type === 'sales-report' && Array.isArray(job.result?.departments)) {
+    field('report').href = `/report.html?id=${encodeURIComponent(job.id)}`;
+    field('report').hidden = false;
   }
   if (job.status === 'retrying') {
     row.dataset.retryAt = job.nextAttemptAt;

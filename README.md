@@ -15,11 +15,13 @@ Open `http://127.0.0.1:3000` to use the dashboard. The start command builds Tail
 
 | Dashboard task | Outcome |
 | --- | --- |
-| Generate report | Counts the sample orders and totals sales on the first attempt |
+| Generate report | Opens a report tab with company profit, revenue, expenses, and average annual salary by department |
 | Send email | Simulates a rejected email and fails after three attempts without sending a real message |
-| Process data | Fails once, then normalizes the sample region names and removes duplicates and blanks |
+| Process data | Fails once, then loads the company data and reports the actual number of rows processed |
 
 Job activity updates automatically. Open any row to see its result, latest error, or scheduled retry.
+
+Both jobs read [the fictional company dataset](src/company-records.json) fresh on each successful run. It starts with 1,000 employee records across six departments. Each row has an annual salary and allocated revenue and expenses in INR. Expenses already include payroll. Edit the JSON array and start a new job to see the updated row count or totals. Previously completed jobs retain their original results.
 
 Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `5000` (5 seconds). Restart the server after changing it.
 
@@ -72,19 +74,19 @@ The response contains the 30 latest jobs in the `jobs` array, newest first. The 
 
 ### Check a job with `GET /jobs/{id}`
 
-A known ID returns `200 OK` with the current job state. The example below shows a report that succeeded on its second attempt.
+A known ID returns `200 OK` with the current job state. The example below shows a processing job that succeeded on its second attempt.
 
 ```json
 {
   "id": "00000000-0000-4000-8000-000000000000",
-  "type": "sales-report",
+  "type": "process-data",
   "scenario": "fail-once",
   "status": "completed",
   "attempts": 2,
   "maxAttempts": 3,
-  "result": { "orderCount": 3, "totalInPaise": 284800, "currency": "INR" },
-  "lastError": "Simulated report generation failure.",
-  "lastErrorCode": "SIMULATED_REPORT_FAILURE",
+  "result": { "rowsProcessed": 1000 },
+  "lastError": "The sample data source was unavailable on the first attempt.",
+  "lastErrorCode": "SIMULATED_DATA_FAILURE",
   "nextAttemptAt": null,
   "createdAt": "2026-12-11T10:00:00.000Z",
   "updatedAt": "2026-12-11T10:00:05.100Z"
@@ -101,7 +103,7 @@ This endpoint returns the job object with an HTTP status for its outcome.
 | --- | --- | --- |
 | `queued` or `running` | `202 Accepted` | The result is pending |
 | `retrying` | `503 Service Unavailable` | Error code `JOB_RETRYING`, details of the failed attempt, and a `Retry-After` header in seconds |
-| `completed` | `200 OK` | The finished report |
+| `completed` | `200 OK` | The finished job result |
 | `failed` | `422 Unprocessable Content` | Error code `JOB_FAILED` and details of the last failed attempt |
 
 ### Errors
@@ -120,6 +122,8 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 | `503 Service Unavailable` | An attempt failed and another is scheduled, as reported by the result endpoint |
 
 ## Implementation notes
+
+Each company data job loads the JSON records into an in-memory SQLite database. Processing uses `COUNT(*)`. The report uses `SUM(revenue - expenses)` for profit and `AVG(annual_salary)` with `GROUP BY department` for department averages. The dashboard report button submits to `POST /reports`, which queues a report and redirects the new tab to its result page.
 
 Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after the configured delay if attempts remain. The final attempt leaves the job in `completed` or `failed`.
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, rmdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
@@ -8,7 +8,27 @@ import { createApp } from '../src/app.js';
 import { openJobStore } from '../src/job-store.js';
 import { startWorker } from '../src/worker.js';
 
-const report = { orderCount: 3, totalInPaise: 284800, currency: 'INR' };
+const records = JSON.parse(await readFile(new URL('../src/company-records.json', import.meta.url), 'utf8'));
+const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
+const averageSalary = (rows) => rows.length ? Number((sum(rows, 'annualSalary') / rows.length).toFixed(2)) : null;
+
+const report = {
+  employeeCount: records.length,
+  totalRevenue: sum(records, 'revenue'),
+  totalExpenses: sum(records, 'expenses'),
+  totalProfit: sum(records, 'revenue') - sum(records, 'expenses'),
+  averageSalary: averageSalary(records),
+  currency: 'INR',
+  departments: [...new Set(records.map((row) => row.department))].sort().map((department) => {
+    const employees = records.filter((row) => row.department === department);
+    return {
+      department,
+      employeeCount: employees.length,
+      averageSalary: averageSalary(employees),
+      profit: sum(employees, 'revenue') - sum(employees, 'expenses'),
+    };
+  }),
+};
 const jobRequest = (scenario) => ({ type: 'sales-report', scenario });
 
 async function setup(t, workerOptions = { retryDelayMs: 40, pollIntervalMs: 10 }) {
@@ -25,6 +45,7 @@ async function setup(t, workerOptions = { retryDelayMs: 40, pollIntervalMs: 10 }
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   return {
     get: (path) => fetch(baseUrl + path),
+    startReport: () => fetch(baseUrl + '/reports', { method: 'POST', redirect: 'manual' }),
     post: (body, headers = {}, query = '') => fetch(baseUrl + '/jobs' + query, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
@@ -137,9 +158,7 @@ test('dashboard tasks share the queue and retain their distinct results', async 
   const processed = await waitForJob(api.get, dataResponse.headers.get('Location'), 'completed');
   assert.equal(processed.attempts, 2);
   assert.equal(processed.lastErrorCode, 'SIMULATED_DATA_FAILURE');
-  assert.deepEqual(processed.result, {
-    rowsRead: 6, rowsKept: 3, rowsDiscarded: 3, regions: ['north', 'east', 'west'],
-  });
+  assert.deepEqual(processed.result, { rowsProcessed: records.length });
 
   const failed = await waitForJob(api.get, emailResponse.headers.get('Location'), 'failed');
   assert.equal(failed.attempts, 3);
@@ -152,6 +171,23 @@ test('dashboard tasks share the queue and retain their distinct results', async 
 
   const unsupported = await api.post(JSON.stringify({ type: 'send-email', scenario: 'success' }));
   assert.equal(unsupported.status, 400);
+});
+
+test('the dashboard report form queues a job and redirects to its report page', async (t) => {
+  const api = await setup(t);
+  const response = await api.startReport();
+  assert.equal(response.status, 303);
+  const location = response.headers.get('Location');
+  assert.match(location, /^\/report\.html\?id=[\w-]+$/);
+
+  const page = await api.get(location);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Company report/);
+
+  const id = new URL(location, 'http://localhost').searchParams.get('id');
+  const completed = await waitForJob(api.get, `/jobs/${id}`, 'completed');
+  assert.equal(completed.attempts, 1);
+  assert.deepEqual(completed.result, report);
 });
 
 test('invalid requests return consistent errors', async (t) => {

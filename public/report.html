@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Financial totals and annual salary averages from the sample company dataset.">
+  <title>Company report · Queue Console</title>
+  <link rel="stylesheet" href="/tailwind.css">
+  <script type="module" src="/report.js"></script>
+</head>
+<body class="min-h-screen bg-canvas text-ink antialiased">
+  <header class="border-b border-line bg-white">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+      <a href="/" class="flex items-center gap-3 rounded-md font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-action">
+        <span class="grid size-9 place-content-center gap-1 rounded-[10px] bg-pine" aria-hidden="true">
+          <span class="h-0.5 w-4 rounded-full bg-mint"></span>
+          <span class="h-0.5 w-3 rounded-full bg-mint"></span>
+          <span class="h-0.5 w-2 rounded-full bg-mint"></span>
+        </span>
+        Queue Console
+      </a>
+      <a href="/#activity" class="rounded-md px-2 py-1 text-sm font-semibold text-muted hover:text-action focus-visible:outline-2 focus-visible:outline-action">Job activity</a>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-5 pt-7 pb-12 sm:px-8 sm:pt-9">
+    <section class="queue-overview rounded-3xl px-6 py-8 text-white sm:px-10 sm:py-9" aria-labelledby="page-title">
+      <p class="text-xs font-semibold tracking-widest text-mint uppercase">Fictional company data · INR</p>
+      <h1 id="page-title" class="mt-2 text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">Company report</h1>
+      <p id="report-status" role="status" class="mt-3 text-base leading-relaxed text-emerald-50/85">Generating report…</p>
+    </section>
+
+    <div id="report-content" hidden>
+      <section class="mt-8" aria-labelledby="overview-heading">
+        <h2 id="overview-heading" class="text-2xl font-semibold tracking-tight">Company totals</h2>
+        <dl class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+            <dt class="text-sm font-semibold text-emerald-900">Total profit</dt>
+            <dd class="mt-2">
+              <span id="total-profit" class="block text-xl font-semibold text-pine tabular-nums sm:text-2xl"></span>
+              <span class="mt-1 block text-sm text-muted">Revenue minus expenses</span>
+            </dd>
+          </div>
+          <div class="rounded-2xl border border-line bg-white p-5">
+            <dt class="text-sm font-semibold text-muted">Total revenue</dt>
+            <dd id="total-revenue" class="mt-2 text-xl font-semibold tabular-nums sm:text-2xl"></dd>
+          </div>
+          <div class="rounded-2xl border border-line bg-white p-5">
+            <dt class="text-sm font-semibold text-muted">Total expenses</dt>
+            <dd id="total-expenses" class="mt-2 text-xl font-semibold tabular-nums sm:text-2xl"></dd>
+          </div>
+          <div class="rounded-2xl border border-line bg-white p-5">
+            <dt class="text-sm font-semibold text-muted">Employee records</dt>
+            <dd id="employee-count" class="mt-2 text-xl font-semibold tabular-nums sm:text-2xl"></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="mt-8" aria-labelledby="departments-heading">
+        <h2 id="departments-heading" class="text-2xl font-semibold tracking-tight">Salary by department</h2>
+        <p class="mt-1 text-sm text-muted">Average annual salary and profit for each department.</p>
+        <div class="mt-4 overflow-x-auto rounded-2xl border border-line bg-white">
+          <table class="w-full min-w-[35rem] border-collapse text-left text-sm">
+            <thead class="bg-emerald-50/50 text-muted">
+              <tr class="border-b border-line">
+                <th scope="col" class="px-5 py-3 font-semibold">Department</th>
+                <th scope="col" class="px-4 py-3 text-right font-semibold">Employees</th>
+                <th scope="col" class="px-4 py-3 text-right font-semibold">Avg. annual salary</th>
+                <th scope="col" class="px-5 py-3 text-right font-semibold">Profit</th>
+              </tr>
+            </thead>
+            <tbody id="departments" class="divide-y divide-line"></tbody>
+            <tfoot class="border-t border-line bg-canvas font-semibold">
+              <tr>
+                <th scope="row" class="px-5 py-3">Company-wide</th>
+                <td id="company-headcount" class="px-4 py-3 text-right tabular-nums"></td>
+                <td id="company-average" class="px-4 py-3 text-right tabular-nums"></td>
+                <td id="company-profit" class="px-5 py-3 text-right tabular-nums"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <template id="department-row">
+    <tr>
+      <th scope="row" class="px-5 py-3 font-medium"></th>
+      <td class="px-4 py-3 text-right tabular-nums"></td>
+      <td class="px-4 py-3 text-right tabular-nums"></td>
+      <td class="px-5 py-3 text-right tabular-nums"></td>
+    </tr>
+  </template>
+</body>
+</html>

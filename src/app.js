@@ -66,6 +66,11 @@ export function createApp(store) {
   app.disable('x-powered-by');
   app.use(express.static(dashboardDirectory));
 
+  app.post('/reports', (request, response) => {
+    const { job } = store.enqueue({ type: 'sales-report', scenario: 'success' }, null);
+    return response.redirect(303, `/report.html?id=${job.id}`);
+  });
+
   app.post('/jobs', express.json({ limit: '8kb' }), (request, response) => {
     if (request.is('application/json') === false) {
       return sendError(response, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json.');

@@ -1,3 +1,4 @@
+import { processCompanyData } from './company-data.js';
 import { generateReport } from './report.js';
 
 export class SimulatedJobError extends Error {
@@ -9,19 +10,6 @@ export class SimulatedJobError extends Error {
 
 function sendDemoEmail() {
   throw new SimulatedJobError('SIMULATED_EMAIL_FAILURE');
-}
-
-function processSampleData() {
-  const rows = [' North ', 'East', 'north', '', ' WEST ', 'east'];
-  const normalizedRows = rows.map((row) => row.trim().toLowerCase()).filter(Boolean);
-  const uniqueRows = [...new Set(normalizedRows)];
-
-  return {
-    rowsRead: rows.length,
-    rowsKept: uniqueRows.length,
-    rowsDiscarded: rows.length - uniqueRows.length,
-    regions: uniqueRows,
-  };
 }
 
 const tasks = new Map([
@@ -44,7 +32,7 @@ const tasks = new Map([
       if (job.attempts === 1) {
         throw new SimulatedJobError('SIMULATED_DATA_FAILURE');
       }
-      return processSampleData();
+      return processCompanyData();
     },
   }],
 ]);

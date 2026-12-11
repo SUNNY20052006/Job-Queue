@@ -5,11 +5,11 @@ const taskNames = {
 };
 
 const statusStyles = {
-  queued: { label: 'Queued', color: 'bg-slate-100 text-slate-700' },
-  running: { label: 'Running', color: 'bg-sky-100 text-sky-800' },
-  retrying: { label: 'Retrying', color: 'bg-amber-100 text-amber-900' },
-  completed: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800' },
-  failed: { label: 'Failed', color: 'bg-rose-100 text-rose-800' },
+  queued: { label: 'Queued', color: 'border-console-edge bg-console-raised text-console-muted' },
+  running: { label: 'Running', color: 'border-sky-700/50 bg-sky-950/40 text-sky-300' },
+  retrying: { label: 'Retrying', color: 'border-amber-700/50 bg-amber-950/40 text-amber-300' },
+  completed: { label: 'Completed', color: 'border-emerald-700/50 bg-emerald-950/45 text-console-mint' },
+  failed: { label: 'Failed', color: 'border-rose-800/65 bg-rose-950/45 text-rose-300' },
 };
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -26,6 +26,7 @@ const jobList = document.querySelector('#job-list');
 const rowTemplate = document.querySelector('#job-row');
 const statusFilter = document.querySelector('#status-filter');
 const connection = document.querySelector('#connection');
+const sectionLinks = document.querySelectorAll('[data-section]');
 const taskAlert = document.querySelector('#task-alert');
 const alertMessage = document.querySelector('#task-alert-message');
 const alertIcon = document.querySelector('#task-alert-icon');
@@ -132,13 +133,14 @@ function renderJobs() {
     filter === 'all' || (filter === 'active' ? isActive(job) : job.status === filter)
   ));
 
+  document.querySelector('#total-count').textContent = jobs.length;
   document.querySelector('#active-count').textContent = jobs.filter(isActive).length;
   document.querySelector('#completed-count').textContent = jobs.filter((job) => job.status === 'completed').length;
   document.querySelector('#failed-count').textContent = jobs.filter((job) => job.status === 'failed').length;
 
   if (visibleJobs.length === 0) {
     const message = document.createElement('p');
-    message.className = 'px-5 py-8 text-center text-sm text-muted';
+    message.className = 'px-5 py-8 text-center text-sm text-console-muted';
     message.textContent = filter === 'all'
       ? 'No jobs yet. Run a task to see it here.'
       : 'No jobs match this status.';
@@ -169,14 +171,29 @@ async function refreshJobs() {
       renderJobs();
     }
     notifyProcessedJobs();
-    if (connection.textContent !== 'Live updates') connection.textContent = 'Live updates';
+    if (connection.dataset.state !== 'live') {
+      connection.dataset.state = 'live';
+      connection.textContent = 'Live updates';
+    }
   } catch {
+    connection.dataset.state = 'offline';
     connection.textContent = 'Updates unavailable';
     if (lastJobSnapshot === undefined) {
       jobList.firstElementChild.textContent = 'Could not load jobs. Retrying shortly.';
     }
   } finally {
     loadingJobs = false;
+  }
+}
+
+function highlightSectionLink() {
+  const section = window.location.hash.slice(1) || 'overview';
+  for (const link of sectionLinks) {
+    if (link.dataset.section === section) {
+      link.setAttribute('aria-current', 'location');
+    } else {
+      link.removeAttribute('aria-current');
+    }
   }
 }
 
@@ -209,6 +226,8 @@ for (const button of document.querySelectorAll('[data-task]')) {
 }
 
 statusFilter.addEventListener('change', renderJobs);
+window.addEventListener('hashchange', highlightSectionLink);
+highlightSectionLink();
 refreshJobs();
 setInterval(refreshJobs, 750);
 setInterval(updateRetryLabels, 250);

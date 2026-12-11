@@ -3,11 +3,16 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { openJobStore } from './job-store.js';
-import { startWorker } from './worker.js';
+import { DEFAULT_RETRY_DELAY_MS, startWorker } from './worker.js';
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT must be an integer from 1 to 65535.');
+}
+
+const retryDelayMs = Number(process.env.RETRY_DELAY_MS ?? DEFAULT_RETRY_DELAY_MS);
+if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 1) {
+  throw new Error('RETRY_DELAY_MS must be a positive integer in milliseconds.');
 }
 
 const filename = process.env.JOB_DB_PATH
@@ -25,8 +30,9 @@ server.once('error', (error) => {
 });
 
 server.once('listening', () => {
-  const stopWorker = startWorker(store);
+  const stopWorker = startWorker(store, { retryDelayMs });
   console.log(`Job API listening at http://127.0.0.1:${port}`);
+  console.log(`Retry delay is ${retryDelayMs} ms`);
 
   let stopping = false;
   function shutdown() {

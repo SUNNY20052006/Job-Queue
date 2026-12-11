@@ -1,6 +1,8 @@
 import { generateReport, SimulatedReportError } from './report.js';
 
-export function startWorker(store, { retryDelayMs = 3000, pollIntervalMs = 100 } = {}) {
+export const DEFAULT_RETRY_DELAY_MS = 10_000;
+
+export function startWorker(store, { retryDelayMs = DEFAULT_RETRY_DELAY_MS, pollIntervalMs = 100 } = {}) {
   store.recoverInterruptedJobs(retryDelayMs);
 
   async function processNextJob() {

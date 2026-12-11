@@ -34,7 +34,7 @@ function sendJobResult(response, job) {
 }
 
 async function sendWhenFinished(response, store, job) {
-  const deadline = performance.now() + 10_000;
+  const deadline = performance.now() + 30_000;
   let current = job;
   while (!response.destroyed) {
     if (current.status === 'completed' || current.status === 'failed') {

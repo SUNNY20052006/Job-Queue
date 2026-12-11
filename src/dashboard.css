@@ -2,13 +2,6 @@
 @source "../public";
 
 @theme {
-  --color-canvas: #f4f7f5;
-  --color-ink: #14281f;
-  --color-muted: #52655b;
-  --color-line: #dbe5dd;
-  --color-pine: #113b2d;
-  --color-action: #176545;
-  --color-mint: #c9f1da;
   --color-console: #0c0d0f;
   --color-console-rail: #0a0b0d;
   --color-console-panel: #111215;
@@ -26,6 +19,18 @@
 }
 
 @layer components {
+  .console-shell {
+    @apply lg:grid lg:min-h-screen lg:grid-cols-[13.5rem_minmax(0,1fr)];
+  }
+
+  .console-sidebar {
+    @apply border-b border-console-line bg-console-rail lg:sticky lg:top-0 lg:h-screen lg:border-r lg:border-b-0;
+  }
+
+  .console-main {
+    @apply mx-auto w-full max-w-[88rem] px-5 pt-7 pb-12 sm:px-8 lg:px-9 lg:pt-8;
+  }
+
   .console-focus {
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-mint;
   }
@@ -50,11 +55,7 @@
   }
 
   .console-metric-label {
-    @apply flex items-center gap-2.5 text-sm font-medium text-console-muted;
-  }
-
-  .console-metric-mark {
-    @apply size-1.5 shrink-0 rounded-full;
+    @apply text-sm font-medium text-console-muted;
   }
 
   .console-metric-value {
@@ -79,15 +80,6 @@
     @apply min-h-9 w-full cursor-pointer rounded-md border border-console-edge bg-console-raised px-3 py-1.5 text-sm font-semibold text-console-ink;
     @apply hover:border-console-muted hover:bg-console-edge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-mint disabled:cursor-wait disabled:opacity-60;
   }
-}
-
-.queue-overview {
-  background-color: #12382c;
-  background-image:
-    linear-gradient(105deg, #12382c 25%, transparent 100%),
-    repeating-linear-gradient(90deg, transparent 0 35px, #c9f1da12 35px 36px),
-    repeating-linear-gradient(0deg, transparent 0 35px, #c9f1da12 35px 36px),
-    linear-gradient(125deg, #12382c, #21543f);
 }
 
 .job-row summary::-webkit-details-marker {

@@ -25,7 +25,6 @@ const moneyFormat = new Intl.NumberFormat('en-IN', {
 const jobList = document.querySelector('#job-list');
 const rowTemplate = document.querySelector('#job-row');
 const statusFilter = document.querySelector('#status-filter');
-const connection = document.querySelector('#connection');
 const sectionLinks = document.querySelectorAll('[data-section]');
 const taskAlert = document.querySelector('#task-alert');
 const alertMessage = document.querySelector('#task-alert-message');
@@ -46,16 +45,16 @@ function describeResult(job) {
   const result = job.result;
   if (job.type === 'sales-report') {
     if (Array.isArray(result.departments)) {
-      return `${result.employeeCount.toLocaleString()} employee records · ${moneyFormat.format(result.totalProfit)} total profit`;
+      return `${result.employeeCount.toLocaleString()} employee records, ${moneyFormat.format(result.totalProfit)} total profit`;
     }
     const total = moneyFormat.format(result.totalInPaise / 100);
-    return `${result.orderCount} orders · ${total} total sales`;
+    return `${result.orderCount} orders, ${total} total sales`;
   }
   if (Number.isInteger(result.rowsProcessed)) {
     const label = result.rowsProcessed === 1 ? 'row' : 'rows';
     return `${result.rowsProcessed.toLocaleString()} ${label} processed`;
   }
-  return `${result.rowsKept} of ${result.rowsRead} rows kept · ${result.regions.join(', ')}`;
+  return `${result.rowsKept} of ${result.rowsRead} rows kept (${result.regions.join(', ')})`;
 }
 
 function showAlert(message, kind = 'success') {
@@ -122,7 +121,7 @@ function updateRetryLabels() {
     const status = row.querySelector('[data-field="status"]');
     const retry = row.querySelector('[data-field="retry"]');
 
-    status.textContent = secondsLeft ? `Retrying · ${secondsLeft}s` : 'Retrying';
+    status.textContent = secondsLeft ? `Retrying in ${secondsLeft}s` : 'Retrying';
     retry.textContent = secondsLeft ? `Next attempt in ${secondsLeft}s` : 'Next attempt is due';
   }
 }
@@ -171,13 +170,7 @@ async function refreshJobs() {
       renderJobs();
     }
     notifyProcessedJobs();
-    if (connection.dataset.state !== 'live') {
-      connection.dataset.state = 'live';
-      connection.textContent = 'Live updates';
-    }
   } catch {
-    connection.dataset.state = 'offline';
-    connection.textContent = 'Updates unavailable';
     if (lastJobSnapshot === undefined) {
       jobList.firstElementChild.textContent = 'Could not load jobs. Retrying shortly.';
     }

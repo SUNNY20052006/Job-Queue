@@ -1,0 +1,88 @@
+# Background Job Queue
+
+This local JavaScript API accepts sales report jobs, processes them in the background, and gives each job up to three total attempts. The report counts sample orders and adds their totals in paise.
+
+## Run locally
+
+Use Node.js 22.15 or later and run these commands from the repository root.
+
+```powershell
+npm ci
+npm start
+```
+
+The API listens on `http://127.0.0.1:3000`. Keep the server running while you use Postman. To run the automated tests from another terminal, use `npm test`.
+
+## Try it in Postman
+
+Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check the last submitted job**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
+
+| Scenario | Expected final status | Attempts |
+| --- | --- | ---: |
+| `success` | `completed` | 1 |
+| `fail-once` | `completed` | 2 |
+| `always-fail` | `failed` | 3 |
+
+The worker waits at least one second between failed attempts. To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
+
+## API
+
+### Submit a job with `POST /jobs`
+
+Set `Content-Type: application/json` and send both fields as strings.
+
+```json
+{
+  "type": "sales-report",
+  "scenario": "fail-once"
+}
+```
+
+The server returns `202 Accepted`, a job object with status `queued`, and a `Location` header with the status URL. Other fields in the request body return `400 INVALID_JOB`.
+
+For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 ASCII letters, digits, periods, underscores, or hyphens. The same key and payload return `200 OK` with the existing job's current state. Reusing the key with a different valid payload returns `409 Conflict`. Submissions without a key each create a new job.
+
+### Check a job with `GET /jobs/{id}`
+
+A known ID returns `200 OK` with the current job state. The example below shows a report that succeeded on its second attempt.
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000000",
+  "type": "sales-report",
+  "scenario": "fail-once",
+  "status": "completed",
+  "attempts": 2,
+  "maxAttempts": 3,
+  "result": { "orderCount": 3, "totalInPaise": 284800, "currency": "INR" },
+  "lastError": "Simulated report generation failure.",
+  "nextAttemptAt": null,
+  "createdAt": "2026-12-11T10:00:00.000Z",
+  "updatedAt": "2026-12-11T10:00:01.100Z"
+}
+```
+
+`attempts` counts each attempt as it starts. During `queued` and `retrying`, `nextAttemptAt` is the earliest time the worker may start the next attempt. The `result` is `null` until the job completes, and `lastError` retains the most recent failed attempt, including after recovery. Timestamps use UTC.
+
+### Errors
+
+Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
+
+| HTTP status | When it applies |
+| --- | --- |
+| `400 Bad Request` | Malformed JSON, invalid job data, invalid job ID, or invalid idempotency key |
+| `404 Not Found` | Unknown job ID or route |
+| `409 Conflict` | An idempotency key was already used with a different job payload |
+| `413 Payload Too Large` | JSON body exceeds 8 KB |
+| `415 Unsupported Media Type` | Unsupported content type or encoding |
+| `500 Internal Server Error` | Unexpected server error |
+
+A job that exhausts its attempts still returns `200 OK` on lookup, with `status: "failed"`.
+
+## Implementation notes
+
+Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after one second if attempts remain. The final attempt leaves the job in `completed` or `failed`.
+
+The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
+
+Set `PORT` or `JOB_DB_PATH` in the environment or a local `.env` file to override the defaults. The local database and environment files are ignored by Git. The prototype requires no credentials.

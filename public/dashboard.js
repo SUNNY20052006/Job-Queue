@@ -31,6 +31,8 @@ const alertMessage = document.querySelector('#task-alert-message');
 const alertIcon = document.querySelector('#task-alert-icon');
 const pendingProcessJobs = new Set();
 const ALERT_DURATION_MS = 3000;
+const STATUS_FADE_MS = 200;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let jobs = [];
 let lastJobSnapshot;
@@ -78,17 +80,36 @@ function notifyProcessedJobs() {
   }
 }
 
-function makeJobRow(job, open) {
-  const row = rowTemplate.content.firstElementChild.cloneNode(true);
+function updateStatusBadge(badge, status) {
+  const previousStatus = badge.dataset.status;
+  if (previousStatus === status) return;
+
+  const label = badge.querySelector('[data-status-label]');
+  const outgoing = badge.querySelector('[data-status-previous]');
+  if (previousStatus) {
+    badge.classList.remove(...statusStyles[previousStatus].color.split(' '));
+    for (const layer of [label, outgoing]) {
+      for (const animation of layer.getAnimations()) animation.cancel();
+    }
+    if (!reducedMotion.matches) {
+      outgoing.textContent = label.textContent;
+      outgoing.animate([{ opacity: 1 }, { opacity: 0 }], STATUS_FADE_MS);
+      label.animate([{ opacity: 0 }, { opacity: 1 }], STATUS_FADE_MS);
+    }
+  }
+
+  badge.dataset.status = status;
+  label.textContent = statusStyles[status].label;
+  badge.classList.add(...statusStyles[status].color.split(' '));
+}
+
+function updateJobRow(row, job) {
   const field = (name) => row.querySelector(`[data-field="${name}"]`);
-  const status = statusStyles[job.status];
   const updatedAt = new Date(job.updatedAt);
 
   row.dataset.jobId = job.id;
-  row.open = open;
   field('name').textContent = taskNames[job.type] ?? job.type;
-  field('status').textContent = status.label;
-  field('status').classList.add(...status.color.split(' '));
+  updateStatusBadge(field('status'), job.status);
   field('attempts').textContent = `${job.attempts} / ${job.maxAttempts} attempts`;
   field('updated').dateTime = job.updatedAt;
   field('updated').textContent = timeFormat.format(updatedAt);
@@ -110,19 +131,22 @@ function makeJobRow(job, open) {
   if (job.status === 'retrying') {
     row.dataset.retryAt = job.nextAttemptAt;
     field('retry').hidden = false;
+  } else {
+    delete row.dataset.retryAt;
+    field('retry').hidden = true;
   }
-
-  return row;
 }
 
 function updateRetryLabels() {
   for (const row of jobList.querySelectorAll('[data-retry-at]')) {
     const secondsLeft = Math.max(0, Math.ceil((Date.parse(row.dataset.retryAt) - Date.now()) / 1000));
-    const status = row.querySelector('[data-field="status"]');
+    const status = row.querySelector('[data-status-label]');
     const retry = row.querySelector('[data-field="retry"]');
 
-    status.textContent = secondsLeft ? `Retrying in ${secondsLeft}s` : 'Retrying';
-    retry.textContent = secondsLeft ? `Next attempt in ${secondsLeft}s` : 'Next attempt is due';
+    const statusText = secondsLeft ? `Retrying in ${secondsLeft}s` : 'Retrying';
+    const retryText = secondsLeft ? `Next attempt in ${secondsLeft}s` : 'Next attempt is due';
+    if (status.textContent !== statusText) status.textContent = statusText;
+    if (retry.textContent !== retryText) retry.textContent = retryText;
   }
 }
 
@@ -147,11 +171,23 @@ function renderJobs() {
     return;
   }
 
-  const openJobIds = new Set([...jobList.querySelectorAll('details[open]')].map((row) => row.dataset.jobId));
-  const focusedJobId = document.activeElement.closest('details')?.dataset.jobId;
-  const rows = visibleJobs.map((job) => makeJobRow(job, openJobIds.has(job.id)));
-  jobList.replaceChildren(...rows);
-  rows.find((row) => row.dataset.jobId === focusedJobId)?.querySelector('summary').focus();
+  const visibleIds = new Set(visibleJobs.map((job) => job.id));
+  const existingRows = new Map();
+  for (const row of [...jobList.children]) {
+    if (visibleIds.has(row.dataset.jobId)) {
+      existingRows.set(row.dataset.jobId, row);
+    } else {
+      row.remove();
+    }
+  }
+
+  let nextRow = jobList.firstElementChild;
+  for (const job of visibleJobs) {
+    const row = existingRows.get(job.id) ?? rowTemplate.content.firstElementChild.cloneNode(true);
+    updateJobRow(row, job);
+    if (row !== nextRow) jobList.insertBefore(row, nextRow);
+    nextRow = row.nextElementSibling;
+  }
   updateRetryLabels();
 }
 

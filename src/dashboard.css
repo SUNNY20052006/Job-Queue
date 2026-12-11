@@ -80,12 +80,17 @@
     @apply min-h-9 w-full cursor-pointer rounded-md border border-console-edge bg-console-raised px-3 py-1.5 text-sm font-semibold text-console-ink;
     @apply hover:border-console-muted hover:bg-console-edge focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-mint disabled:cursor-wait disabled:opacity-60;
   }
+
+  .job-status {
+    @apply inline-grid h-7 w-28 place-items-center rounded-md border text-center text-xs font-semibold whitespace-nowrap tabular-nums;
+    @apply transition-colors duration-200 motion-reduce:transition-none;
+  }
+
+  .job-status-label {
+    @apply col-start-1 row-start-1;
+  }
 }
 
 .job-row summary::-webkit-details-marker {
   display: none;
-}
-
-.job-row[open] summary .job-chevron {
-  transform: rotate(180deg);
 }

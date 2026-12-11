@@ -11,7 +11,7 @@
 </head>
 <body class="console min-h-screen bg-console text-console-ink antialiased">
   <div class="pointer-events-none fixed inset-x-3 top-3 z-50 flex justify-center">
-    <div id="task-alert" data-visible="false" data-kind="success" class="flex max-w-full -translate-y-[calc(100%+0.75rem)] items-center gap-2.5 rounded-lg border border-emerald-700/60 bg-console-raised px-4 py-2.5 text-sm font-semibold text-console-mint opacity-0 shadow-lg shadow-black/40 transition duration-200 data-[kind=error]:border-rose-800 data-[kind=error]:text-rose-300 data-[visible=true]:translate-y-0 data-[visible=true]:opacity-100 motion-reduce:transition-none">
+    <div id="task-alert" data-visible="false" data-kind="success" class="flex max-w-full items-center gap-2.5 rounded-lg border border-emerald-700/60 bg-console-raised px-4 py-2.5 text-sm font-semibold text-console-mint opacity-0 shadow-lg shadow-black/40 transition-opacity duration-200 data-[kind=error]:border-rose-800 data-[kind=error]:text-rose-300 data-[visible=true]:opacity-100 motion-reduce:transition-none">
       <span id="task-alert-icon" class="grid size-6 shrink-0 place-items-center rounded-full bg-current/10" aria-hidden="true">✓</span>
       <p id="task-alert-message" role="status" aria-atomic="true"></p>
     </div>
@@ -140,13 +140,19 @@
   </div>
 
   <template id="job-row">
-    <details class="job-row open:bg-console-raised/45">
+    <details class="job-row group open:bg-console-raised/45">
       <summary class="grid cursor-pointer list-none grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3.5 text-sm hover:bg-console-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-console-mint sm:grid-cols-[2fr_1.2fr_1fr_1fr_1rem] sm:px-5">
         <span data-field="name" class="font-semibold"></span>
-        <span data-field="status" class="w-fit rounded-md border px-2 py-0.5 text-xs font-semibold"></span>
+        <span data-field="status" class="job-status">
+          <span data-status-label class="job-status-label"></span>
+          <span data-status-previous class="job-status-label opacity-0" aria-hidden="true"></span>
+        </span>
         <span data-field="attempts" class="text-console-muted tabular-nums"></span>
         <time data-field="updated" class="text-right text-console-muted tabular-nums sm:text-left"></time>
-        <span aria-hidden="true" class="job-chevron hidden text-center text-console-muted sm:inline">⌄</span>
+        <span aria-hidden="true" class="hidden text-center text-console-muted sm:grid">
+          <span class="col-start-1 row-start-1 transition-opacity duration-200 group-open:opacity-0 motion-reduce:transition-none">⌄</span>
+          <span class="col-start-1 row-start-1 opacity-0 transition-opacity duration-200 group-open:opacity-100 motion-reduce:transition-none">⌃</span>
+        </span>
       </summary>
       <div class="space-y-2 border-t border-console-line bg-console-rail px-4 py-4 text-sm leading-relaxed sm:px-5">
         <p data-field="retry" class="font-semibold text-amber-300" hidden></p>

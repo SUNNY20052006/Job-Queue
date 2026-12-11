@@ -19,8 +19,9 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "if (pm.request.method === 'POST' && pm.response.code === 202) {",
-          "    pm.collectionVariables.set('jobId', pm.response.json().id);",
+          "if (pm.request.method === 'POST' && [200, 202, 422].includes(pm.response.code)) {",
+          "    const { id } = pm.response.json();",
+          "    if (id) pm.collectionVariables.set('jobId', id);",
           "}"
         ]
       }
@@ -81,6 +82,7 @@
       "name": "Submit a report that always fails",
       "request": {
         "method": "POST",
+        "description": "Waits for all three attempts and returns 422 directly. With an empty queue this takes about six seconds.",
         "header": [
           {
             "key": "Content-Type",
@@ -92,12 +94,18 @@
           "raw": "{\n  \"type\": \"sales-report\",\n  \"scenario\": \"always-fail\"\n}"
         },
         "url": {
-          "raw": "{{baseUrl}}/jobs",
+          "raw": "{{baseUrl}}/jobs?wait=true",
           "host": [
             "{{baseUrl}}"
           ],
           "path": [
             "jobs"
+          ],
+          "query": [
+            {
+              "key": "wait",
+              "value": "true"
+            }
           ]
         }
       }

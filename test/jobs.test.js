@@ -25,7 +25,7 @@ async function setup(t, workerOptions = { retryDelayMs: 40, pollIntervalMs: 10 }
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   return {
     get: (path) => fetch(baseUrl + path),
-    post: (body, headers = {}) => fetch(baseUrl + '/jobs', {
+    post: (body, headers = {}, query = '') => fetch(baseUrl + '/jobs' + query, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
       body,
@@ -110,11 +110,29 @@ test('a failed attempt returns 503 during the three-second retry window', async 
   assert.deepEqual(await result.json(), completed);
 });
 
+test('a waiting submission returns the final outcome on the same request', async (t) => {
+  const api = await setup(t);
+  const scenarios = [
+    ['always-fail', 422, 'failed', 3],
+    ['fail-once', 200, 'completed', 2],
+  ];
+  for (const [scenario, code, status, attempts] of scenarios) {
+    const response = await api.post(JSON.stringify(jobRequest(scenario)), {}, '?wait=true');
+    assert.equal(response.status, code);
+    const job = await response.json();
+    assert.equal(job.status, status);
+    assert.equal(job.attempts, attempts);
+    assert.equal(response.headers.get('Location'), `/jobs/${job.id}`);
+    if (status === 'failed') assert.equal(job.error.code, 'JOB_FAILED');
+  }
+});
+
 test('invalid requests return consistent errors', async (t) => {
   const api = await setup(t);
   const cases = [
     [await api.post('{"type":'), 400, 'INVALID_JSON'],
     [await api.post(JSON.stringify(jobRequest('unknown'))), 400, 'INVALID_JOB'],
+    [await api.post(JSON.stringify(jobRequest('success')), {}, '?wait=unknown'), 400, 'INVALID_WAIT'],
     [await api.post(JSON.stringify(jobRequest('success')), { 'Idempotency-Key': 'bad key' }),
       400, 'INVALID_IDEMPOTENCY_KEY'],
     [await api.post('hello', { 'Content-Type': 'text/plain' }), 415, 'UNSUPPORTED_MEDIA_TYPE'],

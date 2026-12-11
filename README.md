@@ -17,6 +17,8 @@ The API listens on `http://127.0.0.1:3000`. Keep the server running while you us
 
 Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check result and HTTP status**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
 
+**Submit a report that always fails** uses `POST /jobs?wait=true`. With an empty queue, that request takes about six seconds and returns `422 Unprocessable Content` directly.
+
 | Scenario | Expected final status | Attempts | Result HTTP status |
 | --- | --- | ---: | --- |
 | `success` | `completed` | 1 | `200 OK` |
@@ -40,7 +42,9 @@ Set `Content-Type: application/json` and send both fields as strings.
 }
 ```
 
-The server returns `202 Accepted`, a job object with status `queued`, and a `Location` header with the status URL. Other fields in the request body return `400 INVALID_JOB`.
+By default the server returns `202 Accepted`, a job object with status `queued`, and a `Location` header with the status URL. Other fields in the request body return `400 INVALID_JOB`.
+
+Add `?wait=true` to hold the submission open for up to 10 seconds. The same request returns `200 OK` if the job completes or `422 Unprocessable Content` if it exhausts its attempts. If the job is still pending at the deadline, the API returns `202 Accepted` with its current state and the status URL. The worker keeps processing it.
 
 For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 ASCII letters, digits, periods, underscores, or hyphens. The same key and payload return `200 OK` with the existing job's current state. Reusing the key with a different valid payload returns `409 Conflict`. Submissions without a key each create a new job.
 

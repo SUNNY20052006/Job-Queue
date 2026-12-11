@@ -2,6 +2,7 @@
 /node_modules/
 /public/tailwind.css
 /.postman/
+/submission/
 /data/
 /.env
 /.env.*
@@ -9,3 +10,12 @@
 *.sqlite
 *.sqlite-*
 *.log
+
+# Postman desktop workspace files and placeholder directories.
+/postman/collections/
+/postman/documents/
+/postman/environments/
+/postman/flows/
+/postman/globals/
+/postman/mocks/
+/postman/specs/

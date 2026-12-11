@@ -44,15 +44,32 @@ export function createApp(store) {
     return response.location(`/jobs/${job.id}`).status(created ? 202 : 200).json(job);
   });
 
-  app.get('/jobs/:id', (request, response) => {
-    if (!JOB_ID.test(request.params.id)) {
+  app.param('id', (request, response, next, id) => {
+    if (!JOB_ID.test(id)) {
       return sendError(response, 400, 'INVALID_JOB_ID', 'Use the job ID returned by POST /jobs.');
     }
 
-    const job = store.get(request.params.id);
+    const job = store.get(id);
     if (!job) return sendError(response, 404, 'JOB_NOT_FOUND', 'No job has this ID.');
 
-    return response.set('Cache-Control', 'no-store').json(job);
+    response.locals.job = job;
+    response.set('Cache-Control', 'no-store');
+    return next();
+  });
+
+  app.get('/jobs/:id', (request, response) => response.json(response.locals.job));
+
+  app.get('/jobs/:id/result', (request, response) => {
+    const { job } = response.locals;
+    if (job.status === 'completed') return response.json(job);
+    if (job.status === 'failed') {
+      return response.status(422).json({
+        ...job,
+        error: { code: 'JOB_FAILED', message: 'The job exhausted its attempts.' },
+      });
+    }
+
+    return response.status(202).json(job);
   });
 
   app.use((request, response) => sendError(response, 404, 'ROUTE_NOT_FOUND', 'Route not found.'));

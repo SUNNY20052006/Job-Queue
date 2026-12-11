@@ -7,7 +7,7 @@ export class SimulatedReportError extends Error {}
 
 export async function generateReport(job) {
   if (job.scenario === 'always-fail' || (job.scenario === 'fail-once' && job.attempts === 1)) {
-    throw new SimulatedReportError('Simulated report generation failure.');
+    throw new SimulatedReportError();
   }
 
   const orders = JSON.parse(await readFile(new URL('./sample-orders.json', import.meta.url), 'utf8'));

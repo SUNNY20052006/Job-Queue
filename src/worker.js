@@ -1,6 +1,6 @@
 import { generateReport, SimulatedReportError } from './report.js';
 
-export function startWorker(store, { retryDelayMs = 1000, pollIntervalMs = 100 } = {}) {
+export function startWorker(store, { retryDelayMs = 5000, pollIntervalMs = 100 } = {}) {
   store.recoverInterruptedJobs(retryDelayMs);
 
   async function processNextJob() {
@@ -13,7 +13,8 @@ export function startWorker(store, { retryDelayMs = 1000, pollIntervalMs = 100 }
     } catch (error) {
       const simulated = error instanceof SimulatedReportError;
       if (!simulated) console.error('Could not generate report for job', job.id, error);
-      store.failAttempt(job, simulated ? error.message : 'Report generation failed.', retryDelayMs);
+      const errorCode = simulated ? 'SIMULATED_REPORT_FAILURE' : 'REPORT_GENERATION_FAILED';
+      store.failAttempt(job, errorCode, retryDelayMs);
       return;
     }
 

@@ -117,6 +117,23 @@
           ]
         }
       }
+    },
+    {
+      "name": "Check result and HTTP status",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/jobs/{{jobId}}/result",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs",
+            "{{jobId}}",
+            "result"
+          ]
+        }
+      }
     }
   ]
 }

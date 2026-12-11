@@ -3,6 +3,12 @@ import { DatabaseSync } from 'node:sqlite';
 
 export const MAX_ATTEMPTS = 3;
 
+const JOB_ERRORS = {
+  SIMULATED_REPORT_FAILURE: 'Simulated report generation failure.',
+  REPORT_GENERATION_FAILED: 'Report generation failed.',
+  ATTEMPT_INTERRUPTED: 'The server stopped during this attempt.',
+};
+
 function asJob(row) {
   if (!row) return null;
 
@@ -15,6 +21,9 @@ function asJob(row) {
     maxAttempts: MAX_ATTEMPTS,
     result: row.result === null ? null : JSON.parse(row.result),
     lastError: row.last_error,
+    lastErrorCode: row.last_error === null ? null
+      : Object.keys(JOB_ERRORS).find((code) => JOB_ERRORS[code] === row.last_error)
+        ?? 'REPORT_GENERATION_FAILED',
     nextAttemptAt: row.next_attempt_at === null
       ? null
       : new Date(row.next_attempt_at).toISOString(),
@@ -78,7 +87,7 @@ export function openJobStore(filename) {
     UPDATE jobs
     SET status = CASE WHEN attempts < ${MAX_ATTEMPTS} THEN 'retrying' ELSE 'failed' END,
         next_attempt_at = CASE WHEN attempts < ${MAX_ATTEMPTS} THEN ? ELSE NULL END,
-        last_error = 'The server stopped during this attempt.', updated_at = ?
+        last_error = ?, updated_at = ?
     WHERE status = 'running'
   `);
 
@@ -100,12 +109,12 @@ export function openJobStore(filename) {
     complete(id, result) {
       complete.run(JSON.stringify(result), Date.now(), id);
     },
-    failAttempt(job, error, retryDelayMs) {
+    failAttempt(job, errorCode, retryDelayMs) {
       const now = Date.now();
       const canRetry = job.attempts < MAX_ATTEMPTS;
       failAttempt.run(
         canRetry ? 'retrying' : 'failed',
-        error,
+        JOB_ERRORS[errorCode],
         canRetry ? now + retryDelayMs : null,
         now,
         job.id,
@@ -113,7 +122,7 @@ export function openJobStore(filename) {
     },
     recoverInterruptedJobs(retryDelayMs) {
       const now = Date.now();
-      recover.run(now + retryDelayMs, now);
+      recover.run(now + retryDelayMs, JOB_ERRORS.ATTEMPT_INTERRUPTED, now);
     },
     close() {
       db.close();

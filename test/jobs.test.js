@@ -11,9 +11,9 @@ import { startWorker } from '../src/worker.js';
 const report = { orderCount: 3, totalInPaise: 284800, currency: 'INR' };
 const jobRequest = (scenario) => ({ type: 'sales-report', scenario });
 
-async function setup(t) {
+async function setup(t, workerOptions = { retryDelayMs: 40, pollIntervalMs: 10 }) {
   const store = openJobStore(':memory:');
-  const stopWorker = startWorker(store, { retryDelayMs: 40, pollIntervalMs: 10 });
+  const stopWorker = startWorker(store, workerOptions);
   const server = createApp(store).listen(0, '127.0.0.1');
   t.after(async () => {
     await stopWorker();
@@ -33,8 +33,8 @@ async function setup(t) {
   };
 }
 
-async function waitForJob(get, path, status) {
-  const deadline = Date.now() + 3000;
+async function waitForJob(get, path, status, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const response = await get(path);
     assert.equal(response.status, 200);
@@ -69,13 +69,43 @@ for (const [scenario, status, attempts] of [
     assert.equal(job.nextAttemptAt, null);
     assert.deepEqual(job.result, status === 'completed' ? report : null);
     assert.equal(job.lastError, scenario === 'success' ? null : 'Simulated report generation failure.');
+    assert.equal(job.lastErrorCode, scenario === 'success' ? null : 'SIMULATED_REPORT_FAILURE');
+
+    const result = await api.get(location + '/result');
+    const { error, ...resultJob } = await result.json();
+    assert.equal(result.status, status === 'completed' ? 200 : 422);
+    assert.deepEqual(resultJob, job);
 
     if (status === 'failed') {
+      assert.equal(error.code, 'JOB_FAILED');
       await delay(70);
       assert.deepEqual(await (await api.get(location)).json(), job);
     }
   });
 }
+
+test('a failed attempt is visible during the five-second retry window', async (t) => {
+  const api = await setup(t, { pollIntervalMs: 10 });
+  const submitted = await api.post(JSON.stringify(jobRequest('fail-once')));
+  assert.equal(submitted.status, 202);
+  const location = submitted.headers.get('Location');
+  await waitForJob(api.get, location, 'retrying');
+
+  const pending = await api.get(location + '/result');
+  assert.equal(pending.status, 202);
+  const retrying = await pending.json();
+  assert.equal(retrying.status, 'retrying');
+  assert.equal(retrying.attempts, 1);
+  assert.equal(retrying.lastErrorCode, 'SIMULATED_REPORT_FAILURE');
+  assert.equal(Date.parse(retrying.nextAttemptAt) - Date.parse(retrying.updatedAt), 5000);
+
+  const completed = await waitForJob(api.get, location, 'completed', 7000);
+  assert.equal(completed.attempts, 2);
+  assert.ok(Date.parse(completed.updatedAt) >= Date.parse(retrying.nextAttemptAt));
+  const result = await api.get(location + '/result');
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), completed);
+});
 
 test('invalid requests return consistent errors', async (t) => {
   const api = await setup(t);
@@ -88,6 +118,7 @@ test('invalid requests return consistent errors', async (t) => {
     [await api.post(JSON.stringify('x'.repeat(9000))), 413, 'BODY_TOO_LARGE'],
     [await api.get('/jobs/wrong-id'), 400, 'INVALID_JOB_ID'],
     [await api.get('/jobs/00000000-0000-4000-8000-000000000000'), 404, 'JOB_NOT_FOUND'],
+    [await api.get('/jobs/00000000-0000-4000-8000-000000000000/result'), 404, 'JOB_NOT_FOUND'],
   ];
   for (const [response, status, code] of cases) {
     assert.equal(response.status, status);
@@ -137,7 +168,7 @@ test('reopening the database preserves jobs and the worker recovers interrupted 
     const claimed = store.claimNext();
     assert.equal(claimed.id, exhausted.id);
     assert.equal(claimed.attempts, attempt);
-    if (attempt < 3) store.failAttempt(claimed, 'Simulated report generation failure.', 0);
+    if (attempt < 3) store.failAttempt(claimed, 'SIMULATED_REPORT_FAILURE', 0);
   }
   store.close();
 
@@ -149,6 +180,7 @@ test('reopening the database preserves jobs and the worker recovers interrupted 
     assert.equal(replay.job.id, canRetry.id);
     assert.equal(replay.job.status, 'retrying');
     assert.equal(replay.job.attempts, 1);
+    assert.equal(replay.job.lastErrorCode, 'ATTEMPT_INTERRUPTED');
 
     const failed = reopened.get(exhausted.id);
     assert.equal(failed.status, 'failed');

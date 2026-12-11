@@ -15,15 +15,17 @@ The API listens on `http://127.0.0.1:3000`. Keep the server running while you us
 
 ## Try it in Postman
 
-Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check the last submitted job**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
+Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check result and HTTP status**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
 
-| Scenario | Expected final status | Attempts |
-| --- | --- | ---: |
-| `success` | `completed` | 1 |
-| `fail-once` | `completed` | 2 |
-| `always-fail` | `failed` | 3 |
+| Scenario | Expected final status | Attempts | Result HTTP status |
+| --- | --- | ---: | --- |
+| `success` | `completed` | 1 | `200 OK` |
+| `fail-once` | `completed` | 2 | `200 OK` |
+| `always-fail` | `failed` | 3 | `422 Unprocessable Content` |
 
-The worker waits at least one second between failed attempts. To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
+For `fail-once`, check the result right after submitting. During the five-second retry window, you should see `status: "retrying"`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. If the first check shows `queued`, send it again. Check again after the scheduled time to see the completed report.
+
+To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
 
 ## API
 
@@ -56,13 +58,18 @@ A known ID returns `200 OK` with the current job state. The example below shows 
   "maxAttempts": 3,
   "result": { "orderCount": 3, "totalInPaise": 284800, "currency": "INR" },
   "lastError": "Simulated report generation failure.",
+  "lastErrorCode": "SIMULATED_REPORT_FAILURE",
   "nextAttemptAt": null,
   "createdAt": "2026-12-11T10:00:00.000Z",
-  "updatedAt": "2026-12-11T10:00:01.100Z"
+  "updatedAt": "2026-12-11T10:00:05.100Z"
 }
 ```
 
-`attempts` counts each attempt as it starts. During `queued` and `retrying`, `nextAttemptAt` is the earliest time the worker may start the next attempt. The `result` is `null` until the job completes, and `lastError` retains the most recent failed attempt, including after recovery. Timestamps use UTC.
+`attempts` counts each attempt as it starts. During `queued` and `retrying`, `nextAttemptAt` is the earliest time the worker may start the next attempt. The `result` is `null` until the job completes. The `lastError` and `lastErrorCode` fields retain the details of the most recent failed attempt, including after recovery. Timestamps use UTC.
+
+### Get the outcome with `GET /jobs/{id}/result`
+
+This endpoint returns the job object with an HTTP status for its outcome. It returns `202 Accepted` while the job is queued, running, or waiting to retry, `200 OK` once it completes, and `422 Unprocessable Content` once it exhausts its attempts. A `422` response includes an `error` object with code `JOB_FAILED` as well as the details of the last attempt.
 
 ### Errors
 
@@ -75,13 +82,12 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 | `409 Conflict` | An idempotency key was already used with a different job payload |
 | `413 Payload Too Large` | JSON body exceeds 8 KB |
 | `415 Unsupported Media Type` | Unsupported content type or encoding |
+| `422 Unprocessable Content` | Job exhausted its attempts, as reported by the result endpoint |
 | `500 Internal Server Error` | Unexpected server error |
-
-A job that exhausts its attempts still returns `200 OK` on lookup, with `status: "failed"`.
 
 ## Implementation notes
 
-Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after one second if attempts remain. The final attempt leaves the job in `completed` or `failed`.
+Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after five seconds if attempts remain. The final attempt leaves the job in `completed` or `failed`.
 
 The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
 

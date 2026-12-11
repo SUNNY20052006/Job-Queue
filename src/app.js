@@ -4,25 +4,34 @@ import { REPORT_TYPE, SCENARIOS } from './report.js';
 
 const JOB_ID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._-]{1,100}$/;
+const WAIT_OPTIONS = ['true', 'false', 'first-attempt'];
+const RESPONSE_WAIT_MS = 30_000;
+const STATUS_POLL_MS = 50;
 
 function sendError(response, status, code, message) {
   return response.status(status).json({ error: { code, message } });
 }
 
 function isValidJob(body) {
-  return body && Object.keys(body).length === 2
-    && body.type === REPORT_TYPE && SCENARIOS.includes(body.scenario);
+  return body
+    && Object.keys(body).length === 2
+    && body.type === REPORT_TYPE
+    && SCENARIOS.includes(body.scenario);
 }
 
 function sendJobResult(response, job) {
   if (job.status === 'completed') return response.json(job);
+
   if (job.status === 'retrying') {
-    const secondsUntilRetry = Math.max(1, Math.ceil((Date.parse(job.nextAttemptAt) - Date.now()) / 1000));
-    return response.set('Retry-After', String(secondsUntilRetry)).status(503).json({
+    const millisecondsUntilRetry = Date.parse(job.nextAttemptAt) - Date.now();
+    const retryAfter = Math.max(1, Math.ceil(millisecondsUntilRetry / 1000));
+
+    return response.set('Retry-After', String(retryAfter)).status(503).json({
       ...job,
       error: { code: 'JOB_RETRYING', message: 'An attempt failed. The next attempt is scheduled.' },
     });
   }
+
   if (job.status === 'failed') {
     return response.status(422).json({
       ...job,
@@ -33,18 +42,21 @@ function sendJobResult(response, job) {
   return response.status(202).json(job);
 }
 
-async function sendWhenReady(response, store, job, wait) {
-  const deadline = performance.now() + 30_000;
-  let current = job;
-  while (!response.destroyed) {
-    if (current.status === 'completed' || current.status === 'failed'
-      || (wait === 'first-attempt' && current.status === 'retrying')) {
-      return sendJobResult(response, current);
-    }
-    if (performance.now() >= deadline) return response.status(202).json(current);
+async function waitForJobResponse(response, store, job, wait) {
+  const deadline = performance.now() + RESPONSE_WAIT_MS;
+  let currentJob = job;
 
-    await delay(50);
-    if (!response.destroyed) current = store.get(job.id);
+  while (!response.destroyed) {
+    const finished = currentJob.status === 'completed' || currentJob.status === 'failed';
+    const shouldShowRetry = wait === 'first-attempt' && currentJob.status === 'retrying';
+    if (finished || shouldShowRetry) return sendJobResult(response, currentJob);
+
+    if (performance.now() >= deadline) {
+      return response.status(202).json(currentJob);
+    }
+
+    await delay(STATUS_POLL_MS);
+    if (!response.destroyed) currentJob = store.get(job.id);
   }
 }
 
@@ -56,34 +68,33 @@ export function createApp(store) {
     if (request.is('application/json') === false) {
       return sendError(response, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json.');
     }
-    if (!isValidJob(request.body)) {
-      return sendError(
-        response, 400, 'INVALID_JOB',
-        `Send type "${REPORT_TYPE}" and scenario "${SCENARIOS.join('", "')}".`,
-      );
+
+    const { body } = request;
+    if (!isValidJob(body)) {
+      const message = `Send type "${REPORT_TYPE}" and scenario "${SCENARIOS.join('", "')}".`;
+      return sendError(response, 400, 'INVALID_JOB', message);
     }
 
     const { wait } = request.query;
-    if (wait !== undefined && !['true', 'false', 'first-attempt'].includes(wait)) {
+    if (wait !== undefined && !WAIT_OPTIONS.includes(wait)) {
       return sendError(response, 400, 'INVALID_WAIT', 'Use wait=true, wait=false, or wait=first-attempt.');
     }
 
-    const key = request.get('Idempotency-Key') ?? null;
-    if (key !== null && !IDEMPOTENCY_KEY.test(key)) {
-      return sendError(
-        response, 400, 'INVALID_IDEMPOTENCY_KEY',
-        'Use 1 to 100 ASCII letters, digits, periods, underscores, or hyphens.',
-      );
+    const idempotencyKey = request.get('Idempotency-Key') ?? null;
+    if (idempotencyKey !== null && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      const message = 'Use 1 to 100 ASCII letters, digits, periods, underscores, or hyphens.';
+      return sendError(response, 400, 'INVALID_IDEMPOTENCY_KEY', message);
     }
 
-    const { created, job } = store.enqueue(request.body, key);
-    if (!created && (job.type !== request.body.type || job.scenario !== request.body.scenario)) {
+    const { created, job } = store.enqueue(body, idempotencyKey);
+    const matchesRequest = job.type === body.type && job.scenario === body.scenario;
+    if (!created && !matchesRequest) {
       return sendError(response, 409, 'IDEMPOTENCY_CONFLICT', 'This key belongs to a different request.');
     }
 
     response.location(`/jobs/${job.id}`);
     if (wait === 'true' || wait === 'first-attempt') {
-      return sendWhenReady(response, store, job, wait);
+      return waitForJobResponse(response, store, job, wait);
     }
 
     return response.status(created ? 202 : 200).json(job);

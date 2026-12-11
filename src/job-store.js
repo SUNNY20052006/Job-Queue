@@ -9,8 +9,20 @@ const JOB_ERRORS = {
   ATTEMPT_INTERRUPTED: 'The server stopped during this attempt.',
 };
 
-function asJob(row) {
+const ERROR_CODES_BY_MESSAGE = new Map(
+  Object.entries(JOB_ERRORS).map(([code, message]) => [message, code]),
+);
+
+function readJob(row) {
   if (!row) return null;
+
+  const lastError = row.last_error;
+  const lastErrorCode = lastError === null
+    ? null
+    : ERROR_CODES_BY_MESSAGE.get(lastError) ?? 'REPORT_GENERATION_FAILED';
+  const nextAttemptAt = row.next_attempt_at === null
+    ? null
+    : new Date(row.next_attempt_at).toISOString();
 
   return {
     id: row.id,
@@ -20,13 +32,9 @@ function asJob(row) {
     attempts: row.attempts,
     maxAttempts: MAX_ATTEMPTS,
     result: row.result === null ? null : JSON.parse(row.result),
-    lastError: row.last_error,
-    lastErrorCode: row.last_error === null ? null
-      : Object.keys(JOB_ERRORS).find((code) => JOB_ERRORS[code] === row.last_error)
-        ?? 'REPORT_GENERATION_FAILED',
-    nextAttemptAt: row.next_attempt_at === null
-      ? null
-      : new Date(row.next_attempt_at).toISOString(),
+    lastError,
+    lastErrorCode,
+    nextAttemptAt,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -54,7 +62,7 @@ export function openJobStore(filename) {
     );
   `);
 
-  const insert = db.prepare(`
+  const insertJob = db.prepare(`
     INSERT INTO jobs (
       id, type, scenario, idempotency_key, status, next_attempt_at, created_at, updated_at
     )
@@ -62,11 +70,15 @@ export function openJobStore(filename) {
     ON CONFLICT (idempotency_key) DO NOTHING
     RETURNING *
   `);
-  const selectByKey = db.prepare('SELECT * FROM jobs WHERE idempotency_key = ?');
-  const selectById = db.prepare('SELECT * FROM jobs WHERE id = ?');
-  const claim = db.prepare(`
-    UPDATE jobs SET status = 'running', attempts = attempts + 1,
-      next_attempt_at = NULL, updated_at = ?
+  const findByKey = db.prepare('SELECT * FROM jobs WHERE idempotency_key = ?');
+  const findById = db.prepare('SELECT * FROM jobs WHERE id = ?');
+
+  const claimNextJob = db.prepare(`
+    UPDATE jobs
+    SET status = 'running',
+        attempts = attempts + 1,
+        next_attempt_at = NULL,
+        updated_at = ?
     WHERE id = (
       SELECT id FROM jobs
       WHERE status IN ('queued', 'retrying') AND next_attempt_at <= ?
@@ -76,14 +88,17 @@ export function openJobStore(filename) {
     )
     RETURNING *
   `);
-  const complete = db.prepare(`
-    UPDATE jobs SET status = 'completed', result = ?, updated_at = ? WHERE id = ?
-  `);
-  const failAttempt = db.prepare(`
-    UPDATE jobs SET status = ?, last_error = ?, next_attempt_at = ?, updated_at = ?
+  const markCompleted = db.prepare(`
+    UPDATE jobs
+    SET status = 'completed', result = ?, updated_at = ?
     WHERE id = ?
   `);
-  const recover = db.prepare(`
+  const recordFailure = db.prepare(`
+    UPDATE jobs
+    SET status = ?, last_error = ?, next_attempt_at = ?, updated_at = ?
+    WHERE id = ?
+  `);
+  const recoverRunningJobs = db.prepare(`
     UPDATE jobs
     SET status = CASE WHEN attempts < ${MAX_ATTEMPTS} THEN 'retrying' ELSE 'failed' END,
         next_attempt_at = CASE WHEN attempts < ${MAX_ATTEMPTS} THEN ? ELSE NULL END,
@@ -92,37 +107,34 @@ export function openJobStore(filename) {
   `);
 
   return {
-    enqueue({ type, scenario }, key) {
+    enqueue({ type, scenario }, idempotencyKey) {
       const now = Date.now();
-      const row = insert.get(randomUUID(), type, scenario, key, now, now, now);
-      if (row) return { created: true, job: asJob(row) };
+      const row = insertJob.get(randomUUID(), type, scenario, idempotencyKey, now, now, now);
+      if (row) return { created: true, job: readJob(row) };
 
-      return { created: false, job: asJob(selectByKey.get(key)) };
+      return { created: false, job: readJob(findByKey.get(idempotencyKey)) };
     },
     get(id) {
-      return asJob(selectById.get(id));
+      return readJob(findById.get(id));
     },
     claimNext() {
       const now = Date.now();
-      return asJob(claim.get(now, now));
+      return readJob(claimNextJob.get(now, now));
     },
     complete(id, result) {
-      complete.run(JSON.stringify(result), Date.now(), id);
+      markCompleted.run(JSON.stringify(result), Date.now(), id);
     },
     failAttempt(job, errorCode, retryDelayMs) {
       const now = Date.now();
       const canRetry = job.attempts < MAX_ATTEMPTS;
-      failAttempt.run(
-        canRetry ? 'retrying' : 'failed',
-        JOB_ERRORS[errorCode],
-        canRetry ? now + retryDelayMs : null,
-        now,
-        job.id,
-      );
+      const status = canRetry ? 'retrying' : 'failed';
+      const nextAttemptAt = canRetry ? now + retryDelayMs : null;
+
+      recordFailure.run(status, JOB_ERRORS[errorCode], nextAttemptAt, now, job.id);
     },
     recoverInterruptedJobs(retryDelayMs) {
       const now = Date.now();
-      recover.run(now + retryDelayMs, JOB_ERRORS.ATTEMPT_INTERRUPTED, now);
+      recoverRunningJobs.run(now + retryDelayMs, JOB_ERRORS.ATTEMPT_INTERRUPTED, now);
     },
     close() {
       db.close();

@@ -127,6 +127,33 @@ test('a waiting submission returns the final outcome on the same request', async
   }
 });
 
+test('dashboard tasks share the queue and retain their distinct results', async (t) => {
+  const api = await setup(t);
+  const dataResponse = await api.post(JSON.stringify({ type: 'process-data', scenario: 'fail-once' }));
+  const emailResponse = await api.post(JSON.stringify({ type: 'send-email', scenario: 'always-fail' }));
+  assert.equal(dataResponse.status, 202);
+  assert.equal(emailResponse.status, 202);
+
+  const processed = await waitForJob(api.get, dataResponse.headers.get('Location'), 'completed');
+  assert.equal(processed.attempts, 2);
+  assert.equal(processed.lastErrorCode, 'SIMULATED_DATA_FAILURE');
+  assert.deepEqual(processed.result, {
+    rowsRead: 6, rowsKept: 3, rowsDiscarded: 3, regions: ['north', 'east', 'west'],
+  });
+
+  const failed = await waitForJob(api.get, emailResponse.headers.get('Location'), 'failed');
+  assert.equal(failed.attempts, 3);
+  assert.equal(failed.lastErrorCode, 'SIMULATED_EMAIL_FAILURE');
+  assert.equal(failed.result, null);
+
+  const recent = await api.get('/jobs');
+  assert.equal(recent.status, 200);
+  assert.deepEqual((await recent.json()).jobs, [failed, processed]);
+
+  const unsupported = await api.post(JSON.stringify({ type: 'send-email', scenario: 'success' }));
+  assert.equal(unsupported.status, 400);
+});
+
 test('invalid requests return consistent errors', async (t) => {
   const api = await setup(t);
   const cases = [

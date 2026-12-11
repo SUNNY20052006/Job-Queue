@@ -6,6 +6,9 @@ export const MAX_ATTEMPTS = 3;
 const JOB_ERRORS = {
   SIMULATED_REPORT_FAILURE: 'Simulated report generation failure.',
   REPORT_GENERATION_FAILED: 'Report generation failed.',
+  SIMULATED_EMAIL_FAILURE: 'The simulated mail service rejected the message.',
+  SIMULATED_DATA_FAILURE: 'The sample data source was unavailable on the first attempt.',
+  TASK_EXECUTION_FAILED: 'The task could not be completed.',
   ATTEMPT_INTERRUPTED: 'The server stopped during this attempt.',
 };
 
@@ -72,6 +75,7 @@ export function openJobStore(filename) {
   `);
   const findByKey = db.prepare('SELECT * FROM jobs WHERE idempotency_key = ?');
   const findById = db.prepare('SELECT * FROM jobs WHERE id = ?');
+  const findRecentJobs = db.prepare('SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT 30');
 
   const claimNextJob = db.prepare(`
     UPDATE jobs
@@ -116,6 +120,9 @@ export function openJobStore(filename) {
     },
     get(id) {
       return readJob(findById.get(id));
+    },
+    listRecent() {
+      return findRecentJobs.all().map(readJob);
     },
     claimNext() {
       const now = Date.now();

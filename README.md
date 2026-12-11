@@ -1,6 +1,6 @@
 # Background Job Queue
 
-This local JavaScript API accepts sales report jobs, processes them in the background, and gives each job up to three total attempts. The report counts sample orders and adds their totals in paise.
+This local job queue runs background tasks with up to three total attempts. The dashboard uses HTML, Tailwind CSS, and vanilla JavaScript, and it shares its queue with the Express API.
 
 ## Run locally
 
@@ -11,7 +11,15 @@ npm ci
 npm start
 ```
 
-The API listens on `http://127.0.0.1:3000`. Keep the server running while you use Postman. To run the automated tests from another terminal, use `npm test`.
+Open `http://127.0.0.1:3000` to use the dashboard. The start command builds Tailwind CSS before launching Express. Keep the server running while you use the dashboard or Postman. To run the automated tests from another terminal, use `npm test`.
+
+| Dashboard task | Outcome |
+| --- | --- |
+| Generate report | Counts the sample orders and totals sales on the first attempt |
+| Send email | Simulates a rejected email and fails after three attempts without sending a real message |
+| Process data | Fails once, then normalizes the sample region names and removes duplicates and blanks |
+
+Job activity updates automatically. Open any row to see its result, latest error, or scheduled retry.
 
 Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `5000` (5 seconds). Restart the server after changing it.
 
@@ -46,11 +54,21 @@ Set `Content-Type: application/json` and send both fields as strings.
 
 By default the server returns `202 Accepted`, a job object with status `queued`, and a `Location` header with the status URL. Other fields in the request body return `400 INVALID_JOB`.
 
+| `type` | Accepted `scenario` values |
+| --- | --- |
+| `sales-report` | `success`, `fail-once`, `always-fail` |
+| `send-email` | `always-fail` |
+| `process-data` | `fail-once` |
+
 Add `?wait=true` to hold the submission open for up to 30 seconds. The same request returns `200 OK` if the job completes or `422 Unprocessable Content` if it exhausts its attempts. If the job is still pending at the deadline, the API returns `202 Accepted` with its current state and the status URL. The worker keeps processing it.
 
 Use `?wait=first-attempt` to also return as soon as an attempt fails and another is scheduled. In that case the submission returns `503 Service Unavailable` with the job ID and a `Retry-After` header. The worker automatically retries the same job. Use its status URL or result endpoint to check the outcome.
 
 For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 ASCII letters, digits, periods, underscores, or hyphens. The same key and payload return `200 OK` with the existing job's current state. Reusing the key with a different valid payload returns `409 Conflict`. Submissions without a key each create a new job.
+
+### List recent jobs with `GET /jobs`
+
+The response contains the 30 latest jobs in the `jobs` array, newest first. The dashboard uses this route for live updates.
 
 ### Check a job with `GET /jobs/{id}`
 

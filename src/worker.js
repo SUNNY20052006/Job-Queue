@@ -1,4 +1,4 @@
-import { generateReport, SimulatedReportError } from './report.js';
+import { runTask, SimulatedJobError } from './tasks.js';
 
 export const DEFAULT_RETRY_DELAY_MS = 5_000;
 
@@ -11,14 +11,15 @@ export function startWorker(store, { retryDelayMs = DEFAULT_RETRY_DELAY_MS, poll
 
     let result;
     try {
-      result = await generateReport(job);
+      result = await runTask(job);
     } catch (error) {
-      const isSimulatedFailure = error instanceof SimulatedReportError;
+      const isSimulatedFailure = error instanceof SimulatedJobError;
       if (!isSimulatedFailure) {
-        console.error('Could not generate report for job', job.id, error);
+        console.error('Could not complete job', job.id, error);
       }
 
-      const errorCode = isSimulatedFailure ? 'SIMULATED_REPORT_FAILURE' : 'REPORT_GENERATION_FAILED';
+      const fallbackCode = job.type === 'sales-report' ? 'REPORT_GENERATION_FAILED' : 'TASK_EXECUTION_FAILED';
+      const errorCode = isSimulatedFailure ? error.code : fallbackCode;
       store.failAttempt(job, errorCode, retryDelayMs);
       return;
     }

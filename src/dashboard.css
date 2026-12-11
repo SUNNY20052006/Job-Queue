@@ -1,0 +1,29 @@
+@import "tailwindcss" source(none);
+@source "../public";
+
+@theme {
+  --color-canvas: #f4f7f5;
+  --color-ink: #14281f;
+  --color-muted: #52655b;
+  --color-line: #dbe5dd;
+  --color-pine: #113b2d;
+  --color-action: #176545;
+  --color-mint: #c9f1da;
+}
+
+.queue-overview {
+  background-color: #12382c;
+  background-image:
+    linear-gradient(105deg, #12382c 25%, transparent 100%),
+    repeating-linear-gradient(90deg, transparent 0 35px, #c9f1da12 35px 36px),
+    repeating-linear-gradient(0deg, transparent 0 35px, #c9f1da12 35px 36px),
+    linear-gradient(125deg, #12382c, #21543f);
+}
+
+.job-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.job-row[open] summary .job-chevron {
+  transform: rotate(180deg);
+}

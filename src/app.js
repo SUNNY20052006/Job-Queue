@@ -1,12 +1,14 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { REPORT_TYPE, SCENARIOS } from './report.js';
+import { supportsTask } from './tasks.js';
 
 const JOB_ID = /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._-]{1,100}$/;
 const WAIT_OPTIONS = ['true', 'false', 'first-attempt'];
 const RESPONSE_WAIT_MS = 30_000;
 const STATUS_POLL_MS = 50;
+const dashboardDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 
 function sendError(response, status, code, message) {
   return response.status(status).json({ error: { code, message } });
@@ -15,8 +17,7 @@ function sendError(response, status, code, message) {
 function isValidJob(body) {
   return body
     && Object.keys(body).length === 2
-    && body.type === REPORT_TYPE
-    && SCENARIOS.includes(body.scenario);
+    && supportsTask(body.type, body.scenario);
 }
 
 function sendJobResult(response, job) {
@@ -63,6 +64,7 @@ async function waitForJobResponse(response, store, job, wait) {
 export function createApp(store) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(express.static(dashboardDirectory));
 
   app.post('/jobs', express.json({ limit: '8kb' }), (request, response) => {
     if (request.is('application/json') === false) {
@@ -71,7 +73,7 @@ export function createApp(store) {
 
     const { body } = request;
     if (!isValidJob(body)) {
-      const message = `Send type "${REPORT_TYPE}" and scenario "${SCENARIOS.join('", "')}".`;
+      const message = 'Send a supported task type and scenario.';
       return sendError(response, 400, 'INVALID_JOB', message);
     }
 
@@ -98,6 +100,10 @@ export function createApp(store) {
     }
 
     return response.status(created ? 202 : 200).json(job);
+  });
+
+  app.get('/jobs', (request, response) => {
+    return response.set('Cache-Control', 'no-store').json({ jobs: store.listRecent() });
   });
 
   app.param('id', (request, response, next, id) => {

@@ -23,7 +23,7 @@ Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collectio
 | `fail-once` | `completed` | 2 | `200 OK` |
 | `always-fail` | `failed` | 3 | `422 Unprocessable Content` |
 
-For `fail-once`, check the result right after submitting. During the five-second retry window, you should see `status: "retrying"`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. If the first check shows `queued`, send it again. Check again after the scheduled time to see the completed report.
+For `fail-once`, open **Check result and HTTP status** before you submit the job so you can switch to it quickly. During the three-second retry window, the check returns `503 Service Unavailable` with `status: "retrying"`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. If the first check shows `queued`, send it again. Check again after the scheduled time to see the completed report.
 
 To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
 
@@ -61,7 +61,7 @@ A known ID returns `200 OK` with the current job state. The example below shows 
   "lastErrorCode": "SIMULATED_REPORT_FAILURE",
   "nextAttemptAt": null,
   "createdAt": "2026-12-11T10:00:00.000Z",
-  "updatedAt": "2026-12-11T10:00:05.100Z"
+  "updatedAt": "2026-12-11T10:00:03.100Z"
 }
 ```
 
@@ -69,7 +69,14 @@ A known ID returns `200 OK` with the current job state. The example below shows 
 
 ### Get the outcome with `GET /jobs/{id}/result`
 
-This endpoint returns the job object with an HTTP status for its outcome. It returns `202 Accepted` while the job is queued, running, or waiting to retry, `200 OK` once it completes, and `422 Unprocessable Content` once it exhausts its attempts. A `422` response includes an `error` object with code `JOB_FAILED` as well as the details of the last attempt.
+This endpoint returns the job object with an HTTP status for its outcome.
+
+| Job state | HTTP status | Response details |
+| --- | --- | --- |
+| `queued` or `running` | `202 Accepted` | The result is pending |
+| `retrying` | `503 Service Unavailable` | Error code `JOB_RETRYING`, details of the failed attempt, and a `Retry-After` header in seconds |
+| `completed` | `200 OK` | The finished report |
+| `failed` | `422 Unprocessable Content` | Error code `JOB_FAILED` and details of the last failed attempt |
 
 ### Errors
 
@@ -84,10 +91,11 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 | `415 Unsupported Media Type` | Unsupported content type or encoding |
 | `422 Unprocessable Content` | Job exhausted its attempts, as reported by the result endpoint |
 | `500 Internal Server Error` | Unexpected server error |
+| `503 Service Unavailable` | An attempt failed and another is scheduled, as reported by the result endpoint |
 
 ## Implementation notes
 
-Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after five seconds if attempts remain. The final attempt leaves the job in `completed` or `failed`.
+Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after three seconds if attempts remain. The final attempt leaves the job in `completed` or `failed`.
 
 The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
 

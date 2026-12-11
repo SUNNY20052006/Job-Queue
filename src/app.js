@@ -62,6 +62,13 @@ export function createApp(store) {
   app.get('/jobs/:id/result', (request, response) => {
     const { job } = response.locals;
     if (job.status === 'completed') return response.json(job);
+    if (job.status === 'retrying') {
+      const secondsUntilRetry = Math.max(1, Math.ceil((Date.parse(job.nextAttemptAt) - Date.now()) / 1000));
+      return response.set('Retry-After', String(secondsUntilRetry)).status(503).json({
+        ...job,
+        error: { code: 'JOB_RETRYING', message: 'An attempt failed. The next attempt is scheduled.' },
+      });
+    }
     if (job.status === 'failed') {
       return response.status(422).json({
         ...job,

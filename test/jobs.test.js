@@ -84,7 +84,7 @@ for (const [scenario, status, attempts] of [
   });
 }
 
-test('a failed attempt is visible during the five-second retry window', async (t) => {
+test('a failed attempt returns 503 during the three-second retry window', async (t) => {
   const api = await setup(t, { pollIntervalMs: 10 });
   const submitted = await api.post(JSON.stringify(jobRequest('fail-once')));
   assert.equal(submitted.status, 202);
@@ -92,14 +92,17 @@ test('a failed attempt is visible during the five-second retry window', async (t
   await waitForJob(api.get, location, 'retrying');
 
   const pending = await api.get(location + '/result');
-  assert.equal(pending.status, 202);
+  assert.equal(pending.status, 503);
+  const retryAfter = pending.headers.get('Retry-After');
+  assert.match(retryAfter ?? '', /^[1-3]$/);
   const retrying = await pending.json();
   assert.equal(retrying.status, 'retrying');
   assert.equal(retrying.attempts, 1);
   assert.equal(retrying.lastErrorCode, 'SIMULATED_REPORT_FAILURE');
-  assert.equal(Date.parse(retrying.nextAttemptAt) - Date.parse(retrying.updatedAt), 5000);
+  assert.equal(retrying.error.code, 'JOB_RETRYING');
+  assert.equal(Date.parse(retrying.nextAttemptAt) - Date.parse(retrying.updatedAt), 3000);
 
-  const completed = await waitForJob(api.get, location, 'completed', 7000);
+  const completed = await waitForJob(api.get, location, 'completed', 5000);
   assert.equal(completed.attempts, 2);
   assert.ok(Date.parse(completed.updatedAt) >= Date.parse(retrying.nextAttemptAt));
   const result = await api.get(location + '/result');

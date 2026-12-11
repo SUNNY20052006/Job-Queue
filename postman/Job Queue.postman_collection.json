@@ -19,7 +19,7 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "if (pm.request.method === 'POST' && [200, 202, 422].includes(pm.response.code)) {",
+          "if (pm.request.method === 'POST' && [200, 202, 422, 503].includes(pm.response.code)) {",
           "    const { id } = pm.response.json();",
           "    if (id) pm.collectionVariables.set('jobId', id);",
           "}"
@@ -57,6 +57,7 @@
       "name": "Submit a report that fails once",
       "request": {
         "method": "POST",
+        "description": "Waits for the first attempt and shows 503 while the job waits to retry. Check the result of the same job after the retry delay to see 200.",
         "header": [
           {
             "key": "Content-Type",
@@ -68,12 +69,18 @@
           "raw": "{\n  \"type\": \"sales-report\",\n  \"scenario\": \"fail-once\"\n}"
         },
         "url": {
-          "raw": "{{baseUrl}}/jobs",
+          "raw": "{{baseUrl}}/jobs?wait=first-attempt",
           "host": [
             "{{baseUrl}}"
           ],
           "path": [
             "jobs"
+          ],
+          "query": [
+            {
+              "key": "wait",
+              "value": "first-attempt"
+            }
           ]
         }
       }

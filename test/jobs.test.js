@@ -84,23 +84,23 @@ for (const [scenario, status, attempts] of [
   });
 }
 
-test('a failed attempt returns 503 during the ten-second retry window', async (t) => {
+test('a fail-once submission can show 503 before retrying ten seconds later', async (t) => {
   const api = await setup(t, { pollIntervalMs: 10 });
-  const submitted = await api.post(JSON.stringify(jobRequest('fail-once')));
-  assert.equal(submitted.status, 202);
+  const submitted = await api.post(JSON.stringify(jobRequest('fail-once')), {}, '?wait=first-attempt');
+  assert.equal(submitted.status, 503);
   const location = submitted.headers.get('Location');
-  await waitForJob(api.get, location, 'retrying');
-
-  const pending = await api.get(location + '/result');
-  assert.equal(pending.status, 503);
-  const retryAfter = Number(pending.headers.get('Retry-After'));
+  const retryAfter = Number(submitted.headers.get('Retry-After'));
   assert.ok(Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 10);
-  const retrying = await pending.json();
+  const retrying = await submitted.json();
   assert.equal(retrying.status, 'retrying');
   assert.equal(retrying.attempts, 1);
   assert.equal(retrying.lastErrorCode, 'SIMULATED_REPORT_FAILURE');
   assert.equal(retrying.error.code, 'JOB_RETRYING');
   assert.equal(Date.parse(retrying.nextAttemptAt) - Date.parse(retrying.updatedAt), 10_000);
+
+  const pending = await api.get(location + '/result');
+  assert.equal(pending.status, 503);
+  assert.deepEqual(await pending.json(), retrying);
 
   const completed = await waitForJob(api.get, location, 'completed', 12_000);
   assert.equal(completed.attempts, 2);

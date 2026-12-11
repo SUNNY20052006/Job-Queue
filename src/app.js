@@ -33,11 +33,12 @@ function sendJobResult(response, job) {
   return response.status(202).json(job);
 }
 
-async function sendWhenFinished(response, store, job) {
+async function sendWhenReady(response, store, job, wait) {
   const deadline = performance.now() + 30_000;
   let current = job;
   while (!response.destroyed) {
-    if (current.status === 'completed' || current.status === 'failed') {
+    if (current.status === 'completed' || current.status === 'failed'
+      || (wait === 'first-attempt' && current.status === 'retrying')) {
       return sendJobResult(response, current);
     }
     if (performance.now() >= deadline) return response.status(202).json(current);
@@ -63,8 +64,8 @@ export function createApp(store) {
     }
 
     const { wait } = request.query;
-    if (wait !== undefined && wait !== 'true' && wait !== 'false') {
-      return sendError(response, 400, 'INVALID_WAIT', 'Use wait=true or wait=false.');
+    if (wait !== undefined && !['true', 'false', 'first-attempt'].includes(wait)) {
+      return sendError(response, 400, 'INVALID_WAIT', 'Use wait=true, wait=false, or wait=first-attempt.');
     }
 
     const key = request.get('Idempotency-Key') ?? null;
@@ -81,7 +82,9 @@ export function createApp(store) {
     }
 
     response.location(`/jobs/${job.id}`);
-    if (wait === 'true') return sendWhenFinished(response, store, job);
+    if (wait === 'true' || wait === 'first-attempt') {
+      return sendWhenReady(response, store, job, wait);
+    }
 
     return response.status(created ? 202 : 200).json(job);
   });

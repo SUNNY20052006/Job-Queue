@@ -27,7 +27,7 @@ Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collectio
 | `fail-once` | `completed` | 2 | `200 OK` |
 | `always-fail` | `failed` | 3 | `422 Unprocessable Content` |
 
-For `fail-once`, send **Check result and HTTP status** right after submitting. During the ten-second retry window, the check returns `503 Service Unavailable` with `status: "retrying"`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. If the first check shows `queued`, send it again. Check again after the scheduled time to see the completed report.
+**Submit a report that fails once** uses `POST /jobs?wait=first-attempt`. The submission returns `503 Service Unavailable` with `status: "retrying"`, `attempts: 1`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. After the ten-second retry window, send **Check result and HTTP status** to see the completed report on attempt two.
 
 To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
 
@@ -47,6 +47,8 @@ Set `Content-Type: application/json` and send both fields as strings.
 By default the server returns `202 Accepted`, a job object with status `queued`, and a `Location` header with the status URL. Other fields in the request body return `400 INVALID_JOB`.
 
 Add `?wait=true` to hold the submission open for up to 30 seconds. The same request returns `200 OK` if the job completes or `422 Unprocessable Content` if it exhausts its attempts. If the job is still pending at the deadline, the API returns `202 Accepted` with its current state and the status URL. The worker keeps processing it.
+
+Use `?wait=first-attempt` to also return as soon as an attempt fails and another is scheduled. In that case the submission returns `503 Service Unavailable` with the job ID and a `Retry-After` header. The worker automatically retries the same job. Use its status URL or result endpoint to check the outcome.
 
 For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 ASCII letters, digits, periods, underscores, or hyphens. The same key and payload return `200 OK` with the existing job's current state. Reusing the key with a different valid payload returns `409 Conflict`. Submissions without a key each create a new job.
 

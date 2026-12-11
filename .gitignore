@@ -10,8 +10,6 @@
 *.sqlite
 *.sqlite-*
 *.log
-
-# Postman desktop workspace files and placeholder directories.
 /postman/collections/
 /postman/documents/
 /postman/environments/

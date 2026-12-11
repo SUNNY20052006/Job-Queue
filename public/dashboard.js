@@ -26,12 +26,14 @@ const jobList = document.querySelector('#job-list');
 const rowTemplate = document.querySelector('#job-row');
 const statusFilter = document.querySelector('#status-filter');
 const sectionLinks = document.querySelectorAll('[data-section]');
+const reportForm = document.querySelector('#report-form');
 const taskAlert = document.querySelector('#task-alert');
 const alertMessage = document.querySelector('#task-alert-message');
 const alertIcon = document.querySelector('#task-alert-icon');
 const pendingProcessJobs = new Set();
 const ALERT_DURATION_MS = 3000;
 const STATUS_FADE_MS = 200;
+const BUTTON_BOUNCE_MS = 240;
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let jobs = [];
@@ -226,7 +228,23 @@ function highlightSectionLink() {
   }
 }
 
+function bounceButton(button) {
+  if (reducedMotion.matches) return;
+
+  button.getAnimations().find((animation) => animation.id === 'task-press')?.cancel();
+  const animation = button.animate([
+    { transform: 'scale(1)' },
+    { transform: 'scale(0.96)', offset: 0.3 },
+    { transform: 'scale(1.025)', offset: 0.66 },
+    { transform: 'scale(1)' },
+  ], { duration: BUTTON_BOUNCE_MS, easing: 'ease-out' });
+
+  animation.id = 'task-press';
+  return animation.finished.catch(() => {});
+}
+
 async function submitTask(button) {
+  bounceButton(button);
   button.disabled = true;
   const { task, scenario } = button.dataset;
 
@@ -253,6 +271,20 @@ async function submitTask(button) {
 for (const button of document.querySelectorAll('[data-task]')) {
   button.addEventListener('click', () => submitTask(button));
 }
+
+reportForm.addEventListener('submit', async (event) => {
+  if (reportForm.hasAttribute('aria-busy')) {
+    event.preventDefault();
+    return;
+  }
+  if (reducedMotion.matches) return;
+
+  event.preventDefault();
+  reportForm.setAttribute('aria-busy', 'true');
+  await bounceButton(event.submitter ?? reportForm.querySelector('button'));
+  reportForm.removeAttribute('aria-busy');
+  reportForm.submit();
+});
 
 statusFilter.addEventListener('change', renderJobs);
 window.addEventListener('hashchange', highlightSectionLink);

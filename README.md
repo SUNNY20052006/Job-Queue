@@ -13,13 +13,13 @@ npm start
 
 The API listens on `http://127.0.0.1:3000`. Keep the server running while you use Postman. To run the automated tests from another terminal, use `npm test`.
 
-Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `10000` (10 seconds). Restart the server after changing it.
+Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `5000` (5 seconds). Restart the server after changing it.
 
 ## Try it in Postman
 
 Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check result and HTTP status**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
 
-**Submit a report that always fails** uses `POST /jobs?wait=true`. With an empty queue and the default retry delay, that request takes about 20 seconds and returns `422 Unprocessable Content` directly.
+**Submit a report that always fails** uses `POST /jobs?wait=true`. With an empty queue and the default retry delay, that request takes about 10 seconds and returns `422 Unprocessable Content` directly.
 
 | Scenario | Expected final status | Attempts | Result HTTP status |
 | --- | --- | ---: | --- |
@@ -27,7 +27,7 @@ Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collectio
 | `fail-once` | `completed` | 2 | `200 OK` |
 | `always-fail` | `failed` | 3 | `422 Unprocessable Content` |
 
-**Submit a report that fails once** uses `POST /jobs?wait=first-attempt`. The submission returns `503 Service Unavailable` with `status: "retrying"`, `attempts: 1`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. After the ten-second retry window, send **Check result and HTTP status** to see the completed report on attempt two.
+**Submit a report that fails once** uses `POST /jobs?wait=first-attempt`. The submission returns `503 Service Unavailable` with `status: "retrying"`, `attempts: 1`, `lastErrorCode: "SIMULATED_REPORT_FAILURE"`, and a `nextAttemptAt` timestamp. After the five-second retry window, send **Check result and HTTP status** to see the completed report on attempt two.
 
 To demonstrate validation, change the scenario to an unsupported value and expect `400 INVALID_JOB`. To demonstrate duplicate handling, add an `Idempotency-Key` header, send the same submit request twice, and compare the returned IDs.
 
@@ -69,7 +69,7 @@ A known ID returns `200 OK` with the current job state. The example below shows 
   "lastErrorCode": "SIMULATED_REPORT_FAILURE",
   "nextAttemptAt": null,
   "createdAt": "2026-12-11T10:00:00.000Z",
-  "updatedAt": "2026-12-11T10:00:10.100Z"
+  "updatedAt": "2026-12-11T10:00:05.100Z"
 }
 ```
 

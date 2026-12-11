@@ -89,7 +89,7 @@
       "name": "Submit a report that always fails",
       "request": {
         "method": "POST",
-        "description": "Waits for all three attempts and returns 422 directly. With an empty queue and the default retry delay, this takes about twenty seconds.",
+        "description": "Waits for all three attempts and returns 422 directly. With an empty queue and the default retry delay, this takes about ten seconds.",
         "header": [
           {
             "key": "Content-Type",
@@ -137,7 +137,7 @@
       "name": "Check result and HTTP status",
       "request": {
         "method": "GET",
-        "description": "Send shortly after submitting a fail-once job to see 503 and its Retry-After header. Send again after the ten-second retry window to see 200. A job that exhausts all attempts returns 422.",
+        "description": "Send shortly after submitting a fail-once job to see 503 and its Retry-After header. Send again after the five-second retry window to see 200. A job that exhausts all attempts returns 422.",
         "url": {
           "raw": "{{baseUrl}}/jobs/{{jobId}}/result",
           "host": [

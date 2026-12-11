@@ -26,11 +26,16 @@ const jobList = document.querySelector('#job-list');
 const rowTemplate = document.querySelector('#job-row');
 const statusFilter = document.querySelector('#status-filter');
 const connection = document.querySelector('#connection');
-const feedback = document.querySelector('#feedback');
+const taskAlert = document.querySelector('#task-alert');
+const alertMessage = document.querySelector('#task-alert-message');
+const alertIcon = document.querySelector('#task-alert-icon');
+const pendingProcessJobs = new Set();
+const ALERT_DURATION_MS = 3000;
 
 let jobs = [];
 let lastJobSnapshot;
 let loadingJobs = false;
+let alertTimer;
 
 function isActive(job) {
   return job.status !== 'completed' && job.status !== 'failed';
@@ -52,9 +57,25 @@ function describeResult(job) {
   return `${result.rowsKept} of ${result.rowsRead} rows kept · ${result.regions.join(', ')}`;
 }
 
-function showMessage(message) {
-  feedback.textContent = message;
-  feedback.hidden = false;
+function showAlert(message, kind = 'success') {
+  clearTimeout(alertTimer);
+  taskAlert.dataset.kind = kind;
+  alertIcon.textContent = kind === 'success' ? '✓' : '!';
+  alertMessage.textContent = message;
+  taskAlert.dataset.visible = 'true';
+
+  alertTimer = setTimeout(() => {
+    taskAlert.dataset.visible = 'false';
+  }, ALERT_DURATION_MS);
+}
+
+function notifyProcessedJobs() {
+  for (const job of jobs) {
+    if (!pendingProcessJobs.has(job.id) || isActive(job)) continue;
+
+    pendingProcessJobs.delete(job.id);
+    if (job.status === 'completed') showAlert(describeResult(job));
+  }
 }
 
 function makeJobRow(job, open) {
@@ -147,6 +168,7 @@ async function refreshJobs() {
       lastJobSnapshot = snapshot;
       renderJobs();
     }
+    notifyProcessedJobs();
     if (connection.textContent !== 'Live updates') connection.textContent = 'Live updates';
   } catch {
     connection.textContent = 'Updates unavailable';
@@ -171,12 +193,12 @@ async function submitTask(button) {
     const job = await response.json();
     if (!response.ok) throw new Error(job.error?.message ?? 'Could not submit the task.');
 
+    if (task === 'process-data') pendingProcessJobs.add(job.id);
     statusFilter.value = 'all';
     renderJobs();
-    showMessage(`Queued “${taskNames[task]}”.`);
     await refreshJobs();
   } catch (error) {
-    showMessage(error.message);
+    showAlert(error.message, 'error');
   } finally {
     button.disabled = false;
   }

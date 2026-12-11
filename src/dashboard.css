@@ -11,6 +11,25 @@
   --color-mint: #c9f1da;
 }
 
+@layer components {
+  .task-card {
+    @apply flex flex-col rounded-2xl border border-line bg-white p-5 shadow-xs;
+  }
+
+  .task-icon {
+    @apply grid size-11 place-items-center rounded-xl bg-emerald-100 text-2xl text-emerald-800;
+  }
+
+  .task-outcome {
+    @apply rounded-full bg-canvas px-2.5 py-1 text-xs font-semibold text-muted;
+  }
+
+  .task-action {
+    @apply min-h-10 w-full cursor-pointer rounded-xl bg-action px-4 py-2 text-sm font-semibold text-white;
+    @apply hover:bg-pine focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action disabled:cursor-wait disabled:opacity-60;
+  }
+}
+
 .queue-overview {
   background-color: #12382c;
   background-image:

@@ -132,16 +132,6 @@ Express serves the same API in development and on Vercel. Both environments run 
 
 Locally, a worker checks for work every 100 ms and stores job state in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. Run one local server instance per database file. On Vercel, a queue message invokes the worker, and Postgres stores the results, retry state, and idempotency keys. Delivery can resume the job even after the browser closes.
 
-## Deploy to Vercel
-
-1. Push this repository to GitHub and import it in Vercel. Use the folder containing [`vercel.json`](vercel.json) as the project root. Vercel selects a supported Node.js version from the range in [`package.json`](package.json).
-2. Connect a Postgres database through the Vercel Marketplace, or add its pooled connection string as `DATABASE_URL`. The app also accepts `POSTGRES_URL` from integrations that provide it. The connection needs permission to create the `job_queue` schema and its table on first use. [Vercel Postgres integrations](https://vercel.com/docs/postgres)
-3. Deploy. The repository config builds the Tailwind CSS, serves the dashboard, and subscribes the worker to the `background-jobs` topic. The queue uses Vercel's linked-project credentials. [Vercel Queues](https://vercel.com/docs/queues)
-
-For Supabase, use the shared transaction pooler's URI. The app bundles the public Supabase CA certificate and verifies the pooler's hostname. [Supabase SSL configuration](https://supabase.com/docs/guides/platform/ssl-enforcement)
-
-Open the deployed URL and select **Process data**. The first attempt should show a retry countdown, followed by the row count. To verify the same API in Postman, set the collection's `baseUrl` to the deployed URL.
-
 ## Development
 
 To work on the project, use Node.js 22.15 or later and run the following from the repository root.

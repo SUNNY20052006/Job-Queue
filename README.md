@@ -4,7 +4,7 @@ A browser dashboard for running background jobs and following each attempt. Proc
 
 ## Online demo
 
-The Vercel dashboard link will appear here after deployment.
+[Open the live Job Queue dashboard](https://job-queue-sigma.vercel.app)
 
 ## Dashboard preview
 

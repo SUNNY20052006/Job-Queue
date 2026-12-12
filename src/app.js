@@ -57,21 +57,21 @@ async function waitForJobResponse(response, store, job, wait) {
     }
 
     await delay(STATUS_POLL_MS);
-    if (!response.destroyed) currentJob = store.get(job.id);
+    if (!response.destroyed) currentJob = await store.get(job.id);
   }
 }
 
-export function createApp(store) {
+export function createApp(store, { serveDashboard = true } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.static(dashboardDirectory));
+  if (serveDashboard) app.use(express.static(dashboardDirectory));
 
-  app.post('/reports', (request, response) => {
-    const { job } = store.enqueue({ type: 'sales-report', scenario: 'success' }, null);
+  app.post('/reports', async (request, response) => {
+    const { job } = await store.enqueue({ type: 'sales-report', scenario: 'success' }, null);
     return response.redirect(303, `/report.html?id=${job.id}`);
   });
 
-  app.post('/jobs', express.json({ limit: '8kb' }), (request, response) => {
+  app.post('/jobs', express.json({ limit: '8kb' }), async (request, response) => {
     if (request.is('application/json') === false) {
       return sendError(response, 415, 'UNSUPPORTED_MEDIA_TYPE', 'Use Content-Type: application/json.');
     }
@@ -93,7 +93,7 @@ export function createApp(store) {
       return sendError(response, 400, 'INVALID_IDEMPOTENCY_KEY', message);
     }
 
-    const { created, job } = store.enqueue(body, idempotencyKey);
+    const { created, job } = await store.enqueue(body, idempotencyKey);
     const matchesRequest = job.type === body.type && job.scenario === body.scenario;
     if (!created && !matchesRequest) {
       return sendError(response, 409, 'IDEMPOTENCY_CONFLICT', 'This key belongs to a different request.');
@@ -107,16 +107,16 @@ export function createApp(store) {
     return response.status(created ? 202 : 200).json(job);
   });
 
-  app.get('/jobs', (request, response) => {
-    return response.set('Cache-Control', 'no-store').json({ jobs: store.listRecent() });
+  app.get('/jobs', async (request, response) => {
+    return response.set('Cache-Control', 'no-store').json({ jobs: await store.listRecent() });
   });
 
-  app.param('id', (request, response, next, id) => {
+  app.param('id', async (request, response, next, id) => {
     if (!JOB_ID.test(id)) {
       return sendError(response, 400, 'INVALID_JOB_ID', 'Use the job ID returned by POST /jobs.');
     }
 
-    const job = store.get(id);
+    const job = await store.get(id);
     if (!job) return sendError(response, 404, 'JOB_NOT_FOUND', 'No job has this ID.');
 
     response.locals.job = job;

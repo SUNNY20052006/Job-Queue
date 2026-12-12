@@ -1,0 +1,21 @@
+import { send } from '@vercel/queue';
+import { Pool } from 'pg';
+import { createPostgresJobStore } from './postgres-job-store.js';
+
+const jobTopic = 'background-jobs';
+let store;
+
+export function getVercelJobStore() {
+  if (store) return store;
+
+  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!connectionString) throw new Error('Set DATABASE_URL or POSTGRES_URL to a Postgres connection string.');
+  const pool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
+  pool.on('error', (error) => console.error('Idle Postgres connection failed:', error));
+
+  store = createPostgresJobStore(
+    pool,
+    (id) => send(jobTopic, { id }, { idempotencyKey: id }),
+  );
+  return store;
+}

@@ -1,6 +1,7 @@
 /requirement.webp
 /node_modules/
 /public/tailwind.css
+/.vercel/
 /.postman/
 /submission/
 /data/

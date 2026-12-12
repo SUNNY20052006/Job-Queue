@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build:css",
+  "outputDirectory": "public",
+  "functions": {
+    "api/app.js": { "maxDuration": 60 },
+    "api/job-worker.js": {
+      "maxDuration": 60,
+      "includeFiles": "src/company-records.json",
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "background-jobs" }]
+    }
+  },
+  "routes": [
+    { "src": "^/(?:jobs(?:/.*)?|reports/?)$", "dest": "/api/app" },
+    { "handle": "filesystem" }
+  ]
+}

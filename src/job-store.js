@@ -1,47 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { JOB_ERRORS, MAX_ATTEMPTS, readJob } from './job-record.js';
 
-export const MAX_ATTEMPTS = 3;
-
-const JOB_ERRORS = {
-  SIMULATED_REPORT_FAILURE: 'Simulated report generation failure.',
-  REPORT_GENERATION_FAILED: 'Report generation failed.',
-  SIMULATED_EMAIL_FAILURE: 'The simulated mail service rejected the message.',
-  SIMULATED_DATA_FAILURE: 'The sample data source was unavailable on the first attempt.',
-  TASK_EXECUTION_FAILED: 'The task could not be completed.',
-  ATTEMPT_INTERRUPTED: 'The server stopped during this attempt.',
-};
-
-const ERROR_CODES_BY_MESSAGE = new Map(
-  Object.entries(JOB_ERRORS).map(([code, message]) => [message, code]),
-);
-
-function readJob(row) {
-  if (!row) return null;
-
-  const lastError = row.last_error;
-  const lastErrorCode = lastError === null
-    ? null
-    : ERROR_CODES_BY_MESSAGE.get(lastError) ?? 'REPORT_GENERATION_FAILED';
-  const nextAttemptAt = row.next_attempt_at === null
-    ? null
-    : new Date(row.next_attempt_at).toISOString();
-
-  return {
-    id: row.id,
-    type: row.type,
-    scenario: row.scenario,
-    status: row.status,
-    attempts: row.attempts,
-    maxAttempts: MAX_ATTEMPTS,
-    result: row.result === null ? null : JSON.parse(row.result),
-    lastError,
-    lastErrorCode,
-    nextAttemptAt,
-    createdAt: new Date(row.created_at).toISOString(),
-    updatedAt: new Date(row.updated_at).toISOString(),
-  };
-}
+export { MAX_ATTEMPTS } from './job-record.js';
 
 export function openJobStore(filename) {
   const db = new DatabaseSync(filename);

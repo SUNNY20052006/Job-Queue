@@ -4,7 +4,7 @@ A browser dashboard for running background jobs and following each attempt. Proc
 
 ## Online demo
 
-The GitHub Pages dashboard link will appear here after deployment.
+The Vercel dashboard link will appear here after deployment.
 
 ## Dashboard preview
 
@@ -128,13 +128,19 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 
 Each company data job loads the JSON records into an in-memory SQLite database. Processing uses `COUNT(*)`. The report uses `SUM(revenue - expenses)` for profit and `AVG(annual_salary)` with `GROUP BY department` for department averages. The dashboard report button submits to `POST /reports`, which queues a report and redirects the new tab to its result page.
 
-Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after the configured delay if attempts remain. The final attempt leaves the job in `completed` or `failed`.
+Express serves the same API in development and on Vercel. Both environments run one attempt at a time and use the same task handlers. A failed attempt schedules another try if attempts remain. After three failed attempts the job is marked `failed`.
 
-The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
+Locally, a worker checks for work every 100 ms and stores job state in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. Run one local server instance per database file. On Vercel, a queue message invokes the worker, and Postgres stores the results, retry state, and idempotency keys. Delivery can resume the job even after the browser closes.
+
+## Deploy to Vercel
+
+1. Push this repository to GitHub and import it in Vercel. Use the folder containing [`vercel.json`](vercel.json) as the project root. Vercel selects a supported Node.js version from the range in [`package.json`](package.json).
+2. Connect a Postgres database through the Vercel Marketplace, or add its pooled connection string as `DATABASE_URL`. The app also accepts `POSTGRES_URL` from integrations that provide it. The connection needs permission to create the `job_queue` schema and its table on first use. [Vercel Postgres integrations](https://vercel.com/docs/postgres)
+3. Deploy. The repository config builds the Tailwind CSS, serves the dashboard, and subscribes the worker to the `background-jobs` topic. The queue uses Vercel's linked-project credentials. [Vercel Queues](https://vercel.com/docs/queues)
+
+Open the deployed URL and select **Process data**. The first attempt should show a retry countdown, followed by the row count. To verify the same API in Postman, set the collection's `baseUrl` to the deployed URL.
 
 ## Development
-
-The dashboard is built with HTML, Tailwind CSS, and vanilla JavaScript. For a GitHub Pages deployment, publish the frontend files and configure the dashboard to call a separately hosted Express API. The Node.js host also runs the worker and stores the SQLite database. [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 
 To work on the project, use Node.js 22.15 or later and run the following from the repository root.
 
@@ -159,4 +165,4 @@ To override the defaults, copy [`.env.example`](.env.example) to `.env`, change 
 npm test
 ```
 
-The tests start their own server and cover task outcomes, retry timing, request validation, duplicate submissions, and recovery after a restart.
+The tests start their own server and cover task outcomes, retry timing, request validation, duplicate submissions, and recovery after a restart. Set `TEST_DATABASE_URL` to a disposable Postgres database before running `npm test` to include the hosted job-store tests.

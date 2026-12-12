@@ -1,6 +1,12 @@
 # Background Job Queue
 
-This local job queue runs background tasks with up to three total attempts. The dashboard uses HTML, Tailwind CSS, and vanilla JavaScript, and it shares its queue with the Express API.
+## Implementation summary
+
+The prototype uses Node.js and Express for the REST API, SQLite for job storage and report queries, and HTML, Tailwind CSS, and vanilla JavaScript for the dashboard. A background worker picks up submitted jobs, saves their progress, and waits five seconds by default before retrying a failure, with up to three attempts per job.
+
+Process data fails once, then counts the rows in the current dataset and shows the actual count. Generate report opens a new tab with company profit and average salary by department, calculated using SQL. Send email simulates a failure on every attempt without sending an email.
+
+The dashboard shows job progress, results, and errors. The API can also be tested in Postman. Its result endpoint returns `202` for pending work, `503` while a retry is scheduled, `200` on success, and `422` after a terminal failure.
 
 ## Run locally
 
@@ -15,13 +21,13 @@ Open `http://127.0.0.1:3000` to use the dashboard. The start command builds Tail
 
 | Dashboard task | Outcome |
 | --- | --- |
+| Process data | Fails once, then loads the company data and reports the actual number of rows processed |
 | Generate report | Opens a report tab with company profit, revenue, expenses, and average annual salary by department |
 | Send email | Simulates a rejected email and fails after three attempts without sending a real message |
-| Process data | Fails once, then loads the company data and reports the actual number of rows processed |
 
 Job activity updates automatically. Open any row to see its result, latest error, or scheduled retry.
 
-Both jobs read [the fictional company dataset](src/company-records.json) fresh on each successful run. It starts with 1,000 employee records across six departments. Each row has an annual salary and allocated revenue and expenses in INR. Expenses already include payroll. Edit the JSON array and start a new job to see the updated row count or totals. Previously completed jobs retain their original results.
+Process data and Generate report read [the fictional company dataset](src/company-records.json) fresh on each successful run. It starts with 1,000 employee records across six departments. Each row has an annual salary and allocated revenue and expenses in INR. Expenses already include payroll. Edit the JSON array and start a new job to see the updated row count or totals. Previously completed jobs retain their original results.
 
 Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `5000` (5 seconds). Restart the server after changing it.
 
@@ -70,7 +76,7 @@ For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 AS
 
 ### List recent jobs with `GET /jobs`
 
-The response contains the 30 latest jobs in the `jobs` array, newest first. The dashboard uses this route for live updates.
+The response contains the 30 latest jobs in the `jobs` array, newest first. The dashboard polls this route to refresh Job activity.
 
 ### Check a job with `GET /jobs/{id}`
 
@@ -121,7 +127,7 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 | `500 Internal Server Error` | Unexpected server error |
 | `503 Service Unavailable` | An attempt failed and another is scheduled, as reported by the result endpoint |
 
-## Implementation notes
+## Queue and storage details
 
 Each company data job loads the JSON records into an in-memory SQLite database. Processing uses `COUNT(*)`. The report uses `SUM(revenue - expenses)` for profit and `AVG(annual_salary)` with `GROUP BY department` for department averages. The dashboard report button submits to `POST /reports`, which queues a report and redirects the new tab to its result page.
 

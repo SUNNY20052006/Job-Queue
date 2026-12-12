@@ -1,43 +1,36 @@
 # Background Job Queue
 
-A local background job queue with a REST API and a browser dashboard. Run a task to see its result, watch a failed attempt retry, or inspect the same job in Postman.
+A browser dashboard for running background jobs and following each attempt. Process sample company data, open a financial report, or watch how the queue handles a simulated delivery failure.
 
-## Run locally
+## Online demo
 
-Install Node.js 22.15 or later, then run these commands from the repository root.
+The GitHub Pages dashboard link will appear here after deployment.
 
-```sh
-npm ci
-npm start
-```
+## Dashboard preview
 
-Open the [dashboard](http://127.0.0.1:3000). `npm start` builds the Tailwind stylesheet and starts the API. The default setup uses a local SQLite file and requires no API keys.
+![Dashboard with three task cards and the latest completed and failed jobs](docs/screenshots/dashboard.png)
 
-## Dashboard demo
-
-| Dashboard task | Outcome |
+| Task | What happens |
 | --- | --- |
-| Process data | Fails once, then shows the actual number of rows processed in a brief success message |
-| Generate report | Succeeds on the first attempt and opens a report tab with revenue, expenses, profit, and average annual salary by department |
-| Send email | Simulates a delivery failure on each of three attempts. No email is sent |
+| **Process data** | Fails on the first attempt and shows the actual number of rows processed after the retry succeeds. |
+| **Generate report** | Opens a report in a new tab with company revenue, expenses, profit, and average annual salary by department. |
+| **Send email** | Simulates a delivery failure and stops after three attempts. |
 
-Select a row in **Job activity** to see its result, latest error, or scheduled retry. With the default settings, retries are five seconds apart.
+### Retry countdown
 
-**Process data** and **Generate report** read [the sample company dataset](src/company-records.json). It contains 1,000 fictional employee records across six departments, with salary, revenue, and expenses in INR. Expenses include payroll. Edit the JSON array and run a new job to see the updated count or totals.
+Open a row in **Job activity** to see its result, latest error, or scheduled retry. The default retry delay is five seconds.
 
-## Configuration
+![Job activity showing Process data scheduled to retry in five seconds](docs/screenshots/retry.jpg)
 
-To override the defaults, copy [`.env.example`](.env.example) to `.env`, change the settings, and restart the server.
+### Company report
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3000` | Port on `127.0.0.1` |
-| `JOB_DB_PATH` | `./data/jobs.sqlite` | SQLite database file used to store queued jobs and results |
-| `RETRY_DELAY_MS` | `5000` | Delay between attempts in milliseconds |
+The report summarizes 1,000 fictional employee records across six departments. The report totals and the processing count come from the same [sample dataset](src/company-records.json).
+
+![Company totals and a table of average salary and profit by department](docs/screenshots/report.jpg)
 
 ## Try it in Postman
 
-Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json). Run a **Submit** request, then send **Check result and HTTP status**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
+Import [Job Queue.postman_collection.json](postman/Job%20Queue.postman_collection.json) and set `baseUrl` to the address of the running API. Run a **Submit** request, then send **Check result and HTTP status**. The collection saves the most recent job ID automatically. Send the check again until the job reaches its final status.
 
 **Submit a report that always fails** uses `POST /jobs?wait=true`. With an empty queue and the default retry delay, that request takes about 10 seconds and returns `422 Unprocessable Content` directly.
 
@@ -133,15 +126,34 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 
 ## How the queue works
 
-Express serves the API and the dashboard. The dashboard uses HTML, Tailwind CSS, and vanilla JavaScript.
-
 Each company data job loads the JSON records into an in-memory SQLite database. Processing uses `COUNT(*)`. The report uses `SUM(revenue - expenses)` for profit and `AVG(annual_salary)` with `GROUP BY department` for department averages. The dashboard report button submits to `POST /reports`, which queues a report and redirects the new tab to its result page.
 
 Express handles the HTTP routes. A worker in the same Node.js process checks for available work every 100 ms and processes one job at a time. It claims a job and increments its attempt count in one SQLite statement. A failed attempt schedules another try after the configured delay if attempts remain. The final attempt leaves the job in `completed` or `failed`.
 
 The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
 
-## Tests
+## Development
+
+The dashboard is built with HTML, Tailwind CSS, and vanilla JavaScript. For a GitHub Pages deployment, publish the frontend files and configure the dashboard to call a separately hosted Express API. The Node.js host also runs the worker and stores the SQLite database. [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+
+To work on the project, use Node.js 22.15 or later and run the following from the repository root.
+
+```sh
+npm ci
+npm start
+```
+
+`npm start` builds the Tailwind stylesheet and serves the dashboard and API at `http://127.0.0.1:3000`. The local prototype requires no API keys.
+
+To override the defaults, copy [`.env.example`](.env.example) to `.env`, change the settings, and restart the server.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Port on `127.0.0.1` |
+| `JOB_DB_PATH` | `./data/jobs.sqlite` | SQLite database file used to store queued jobs and results |
+| `RETRY_DELAY_MS` | `5000` | Delay between attempts in milliseconds |
+
+### Tests
 
 ```sh
 npm test

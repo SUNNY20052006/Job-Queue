@@ -4,10 +4,13 @@
   "buildCommand": "npm run build:css",
   "outputDirectory": "public",
   "functions": {
-    "api/app.js": { "maxDuration": 60 },
+    "api/app.js": {
+      "maxDuration": 60,
+      "includeFiles": "src/supabase-ca.crt"
+    },
     "api/job-worker.js": {
       "maxDuration": 60,
-      "includeFiles": "src/company-records.json",
+      "includeFiles": "src/{company-records.json,supabase-ca.crt}",
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "background-jobs" }]
     }
   },

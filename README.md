@@ -138,6 +138,8 @@ Locally, a worker checks for work every 100 ms and stores job state in `data/job
 2. Connect a Postgres database through the Vercel Marketplace, or add its pooled connection string as `DATABASE_URL`. The app also accepts `POSTGRES_URL` from integrations that provide it. The connection needs permission to create the `job_queue` schema and its table on first use. [Vercel Postgres integrations](https://vercel.com/docs/postgres)
 3. Deploy. The repository config builds the Tailwind CSS, serves the dashboard, and subscribes the worker to the `background-jobs` topic. The queue uses Vercel's linked-project credentials. [Vercel Queues](https://vercel.com/docs/queues)
 
+For Supabase, use the shared transaction pooler's URI. The app bundles the public Supabase CA certificate and verifies the pooler's hostname. [Supabase SSL configuration](https://supabase.com/docs/guides/platform/ssl-enforcement)
+
 Open the deployed URL and select **Process data**. The first attempt should show a retry countdown, followed by the row count. To verify the same API in Postman, set the collection's `baseUrl` to the deployed URL.
 
 ## Development

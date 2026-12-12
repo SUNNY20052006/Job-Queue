@@ -1,29 +1,39 @@
 # Background Job Queue
 
-This local job queue runs background tasks with up to three total attempts. The dashboard uses HTML, Tailwind CSS, and vanilla JavaScript, and it shares its queue with the Express API.
+A local background job queue with a REST API and a browser dashboard. Run a task to see its result, watch a failed attempt retry, or inspect the same job in Postman.
 
 ## Run locally
 
-Use Node.js 22.15 or later and run these commands from the repository root.
+Install Node.js 22.15 or later, then run these commands from the repository root.
 
-```powershell
+```sh
 npm ci
 npm start
 ```
 
-Open `http://127.0.0.1:3000` to use the dashboard. The start command builds Tailwind CSS before launching Express. Keep the server running while you use the dashboard or Postman. To run the automated tests from another terminal, use `npm test`.
+Open the [dashboard](http://127.0.0.1:3000). `npm start` builds the Tailwind stylesheet and starts the API. The default setup uses a local SQLite file and requires no API keys.
+
+## Dashboard demo
 
 | Dashboard task | Outcome |
 | --- | --- |
-| Generate report | Opens a report tab with company profit, revenue, expenses, and average annual salary by department |
-| Send email | Simulates a rejected email and fails after three attempts without sending a real message |
-| Process data | Fails once, then loads the company data and reports the actual number of rows processed |
+| Process data | Fails once, then shows the actual number of rows processed in a brief success message |
+| Generate report | Succeeds on the first attempt and opens a report tab with revenue, expenses, profit, and average annual salary by department |
+| Send email | Simulates a delivery failure on each of three attempts. No email is sent |
 
-Job activity updates automatically. Open any row to see its result, latest error, or scheduled retry.
+Select a row in **Job activity** to see its result, latest error, or scheduled retry. With the default settings, retries are five seconds apart.
 
-Both jobs read [the fictional company dataset](src/company-records.json) fresh on each successful run. It starts with 1,000 employee records across six departments. Each row has an annual salary and allocated revenue and expenses in INR. Expenses already include payroll. Edit the JSON array and start a new job to see the updated row count or totals. Previously completed jobs retain their original results.
+**Process data** and **Generate report** read [the sample company dataset](src/company-records.json). It contains 1,000 fictional employee records across six departments, with salary, revenue, and expenses in INR. Expenses include payroll. Edit the JSON array and run a new job to see the updated count or totals.
 
-Copy [`.env.example`](.env.example) to `.env` to customize the local configuration. Set `RETRY_DELAY_MS` to the delay between attempts in milliseconds. The default is `5000` (5 seconds). Restart the server after changing it.
+## Configuration
+
+To override the defaults, copy [`.env.example`](.env.example) to `.env`, change the settings, and restart the server.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Port on `127.0.0.1` |
+| `JOB_DB_PATH` | `./data/jobs.sqlite` | SQLite database file used to store queued jobs and results |
+| `RETRY_DELAY_MS` | `5000` | Delay between attempts in milliseconds |
 
 ## Try it in Postman
 
@@ -70,7 +80,7 @@ For repeat submissions, an optional `Idempotency-Key` header accepts 1 to 100 AS
 
 ### List recent jobs with `GET /jobs`
 
-The response contains the 30 latest jobs in the `jobs` array, newest first. The dashboard uses this route for live updates.
+The response contains the 30 latest jobs in the `jobs` array, newest first. The dashboard polls this route to refresh Job activity.
 
 ### Check a job with `GET /jobs/{id}`
 
@@ -121,7 +131,9 @@ Errors use the shape `{ "error": { "code": "...", "message": "..." } }`.
 | `500 Internal Server Error` | Unexpected server error |
 | `503 Service Unavailable` | An attempt failed and another is scheduled, as reported by the result endpoint |
 
-## Implementation notes
+## How the queue works
+
+Express serves the API and the dashboard. The dashboard uses HTML, Tailwind CSS, and vanilla JavaScript.
 
 Each company data job loads the JSON records into an in-memory SQLite database. Processing uses `COUNT(*)`. The report uses `SUM(revenue - expenses)` for profit and `AVG(annual_salary)` with `GROUP BY department` for department averages. The dashboard report button submits to `POST /reports`, which queues a report and redirects the new tab to its result page.
 
@@ -129,4 +141,10 @@ Express handles the HTTP routes. A worker in the same Node.js process checks for
 
 The built-in Node.js SQLite module saves job state, retry schedules, and idempotency keys in `data/jobs.sqlite`. On restart, an interrupted attempt counts toward the limit. The worker requeues the job if attempts remain and marks it failed otherwise. Run one server instance per database file. Some Node.js versions show an experimental SQLite warning at startup.
 
-Set `PORT` or `JOB_DB_PATH` in the environment or a local `.env` file to override the defaults. The local database and environment files are ignored by Git. The prototype requires no credentials.
+## Tests
+
+```sh
+npm test
+```
+
+The tests start their own server and cover task outcomes, retry timing, request validation, duplicate submissions, and recovery after a restart.
